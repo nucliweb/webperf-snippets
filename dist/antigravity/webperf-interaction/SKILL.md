@@ -43,6 +43,7 @@ Without Chrome DevTools MCP, run the same snippet with the [webperf-snippets CLI
 - `scripts/Long-Animation-Frames.js` — Long animation frames (LoAF)
 - `scripts/LongTask.js` — Long tasks
 - `scripts/Scroll-Performance.js` — Scroll performance analysis
+- `scripts/WebMCP-Interaction-Timing.js` — WebMCP interaction timing
 
 
 ## Common Workflows
@@ -131,6 +132,11 @@ Use this decision tree to automatically run follow-up snippets based on results:
   3. **Long-Animation-Frames-Script-Attribution.js** (culprit scripts)
 - **If specific interaction types are slow (e.g., click vs keyboard)** → Focus on that interaction type
 - **If interactions occur during page load** → Cross-check with **webperf-loading:JS-Execution-Time-Breakdown.js**
+
+### After WebMCP-Interaction-Timing.js
+
+- **If `webmcp-concurrent-inp-delay` is reported** → Inspect the event and callback timestamps in `overlap`, then run **Long-Animation-Frames-Script-Attribution.js** to see other work in those frames.
+- **If input delay is high with no measured overlap** → Run **Input-Latency-Breakdown.js** to compare interaction phases.
 
 ### After Input-Latency-Breakdown.js
 

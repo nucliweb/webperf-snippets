@@ -1,5 +1,6 @@
 export default {
   "Interactions": "Interactions",
+  "WebMCP-Interaction-Timing": "WebMCP Interaction Timing",
   "Input-Latency-Breakdown": "Input Latency Breakdown",
   "Layout-Shift-Loading-and-Interaction": "Layout Shift Loading and Interaction",
   "Long-Animation-Frames": "Long Animation Frames",

@@ -100,3 +100,9 @@ Measures scroll jank, frame drops, and event listener configuration to identify 
 | 🟢 Good | ≥ 55 fps | ≤ 18ms | Smooth |
 | 🟡 Needs improvement | 40–54 fps | 18–25ms | Minor jank |
 | 🔴 Poor | < 40 fps | > 25ms | Visible stutter |
+---
+## WebMCP interaction timing
+
+Measure whether a WebMCP tool callback ran while a click, tap, or key press waited at least 100 ms for its handler. Run the snippet, invoke a tool, interact with the page, then call getWebMCPTimingSummary().
+
+**Script:** `scripts/WebMCP-Interaction-Timing.js`
