@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   baselineView,
+  baselineHeadline,
   describeRegressions,
   describeInconclusive,
   changeCell,
@@ -173,5 +174,50 @@ describe("the comparison of a matrix", () => {
   it("names the combination of each regression", () => {
     const regressed = { LCP: { baseline: 2100, current: 2480, delta: 380, deltaPercent: 18.1, threshold: 210, verdict: "regressed" } };
     expect(describeMatrixRegressions([combo("product · mobile", { metrics: regressed }), combo("home · mobile"), { id: "about · mobile" }])).toEqual(["product · mobile: LCP ▲ +380ms (+18%)"]);
+  });
+});
+
+describe("the headline of a comparison with a baseline", () => {
+  const LCP_REGRESSED = { baseline: 2100, current: 2480, delta: 380, deltaPercent: 18.1, threshold: 210, verdict: "regressed" };
+  const FCP_REGRESSED = { baseline: 900, current: 1100, delta: 200, deltaPercent: 22.2, threshold: 100, verdict: "regressed" };
+  const LCP_IMPROVED = { baseline: 2000, current: 1600, delta: -400, deltaPercent: -20, threshold: 200, verdict: "improved" };
+  const CLS_UNCHANGED = { baseline: 0.04, current: 0.038, delta: -0.002, deltaPercent: -5, threshold: 0.05, verdict: "unchanged" };
+  const LCP_INCONCLUSIVE = { baseline: 2100, current: 2400, delta: 300, deltaPercent: 14.3, threshold: 210, verdict: "inconclusive", stats: { p: 0.31, shift: 300, ci: [-50, 600], method: "exact" } };
+  const NOT_MEASURED = { baseline: null, current: 1200, verdict: "not measured" };
+  const live = (metrics, options) => {
+    const { file, ...rest } = comparison(metrics, options);
+    return { ...rest, live: true };
+  };
+
+  it("names every metric that regressed and the new errors, against the URL of a live baseline", () => {
+    const errors = { new: [{ id: "render-blocking", message: "1 render-blocking resource" }], fixed: [] };
+    expect(baselineHeadline(live({ LCP: LCP_REGRESSED, FCP: FCP_REGRESSED, CLS: CLS_UNCHANGED }, { errors }))).toEqual({
+      verdict: "regressed",
+      text: "Regressed against https://example.com/: LCP ▲ +380ms (+18%), FCP ▲ +200ms (+22%), 1 new error",
+    });
+  });
+
+  it("counts a new error alone as a regression, and names a file baseline by its file", () => {
+    const errors = { new: [{ id: "a", message: "x" }, { id: "b", message: "y" }], fixed: [] };
+    expect(baselineHeadline(comparison({ CLS: CLS_UNCHANGED }, { errors }))).toEqual({ verdict: "regressed", text: "Regressed against baseline.json: 2 new errors" });
+  });
+
+  it("says what to do with a metric inconclusive for the worse when nothing regressed", () => {
+    expect(baselineHeadline(live({ LCP: LCP_INCONCLUSIVE, CLS: CLS_UNCHANGED }))).toEqual({
+      verdict: "inconclusive",
+      text: "Inconclusive against https://example.com/: LCP ▲ +300ms (+14%); measure again, or with more runs",
+    });
+  });
+
+  it("passes with no regression, and names what improved", () => {
+    expect(baselineHeadline(live({ CLS: CLS_UNCHANGED }))).toEqual({ verdict: "passed", text: "No regressions against https://example.com/" });
+    expect(baselineHeadline(live({ LCP: LCP_IMPROVED, CLS: CLS_UNCHANGED, FCP: NOT_MEASURED }))).toEqual({
+      verdict: "passed",
+      text: "No regressions against https://example.com/; improved: LCP ▼ −400ms (−20%)",
+    });
+  });
+
+  it("says that nothing was compared when no metric was measured on both sides", () => {
+    expect(baselineHeadline(live({ FCP: NOT_MEASURED }))).toEqual({ verdict: "not compared", text: "Nothing compared with https://example.com/: no metric was measured on both sides" });
   });
 });

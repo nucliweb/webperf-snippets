@@ -333,5 +333,19 @@ describe("--baseline with a URL, a live baseline", () => {
     expect(code, output).toBe(0);
     expect(stdout).toContain(`Compared with ${base}/fast (measured in this run, 1 run)`);
     expect(stdout).toMatch(/LCP\s+\S+\s+\S+\s+\S+ [−+]?\d+ms \([−+]?\d+%\)\s+unchanged/);
+    expect(stdout.split("\n")[1], output).toMatch(new RegExp(`^No regressions against ${base}/fast`));
+  }, 120000);
+
+  // The comment of a pull request is read from the top: the verdict goes under the title, before the results
+  it("opens the markdown and human reports with the verdict of the comparison", async () => {
+    const markdown = await cli(`${base}/slow`, "--snippet", "LCP", "--wait", WAIT_MS, "--baseline", `${base}/fast`, "--markdown");
+    expect(markdown.code, markdown.said).toBe(0);
+    const lines = markdown.stdout.split("\n");
+    expect(lines[0]).toBe(`## WebPerf Results — ${base}/slow`);
+    expect(lines[1], markdown.said).toMatch(new RegExp(`^\\*\\*❌ Regressed against ${base}/fast: LCP ▲ \\+\\d+ms \\(\\+\\d+%\\)\\*\\*$`));
+
+    const human = await cli(`${base}/slow`, "--snippet", "LCP", "--wait", WAIT_MS, "--baseline", `${base}/fast`);
+    expect(human.code, human.said).toBe(0);
+    expect(human.stdout.split("\n")[1], human.said).toMatch(new RegExp(`^Regressed against ${base}/fast: LCP ▲ \\+\\d+ms`));
   }, 120000);
 });

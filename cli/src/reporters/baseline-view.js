@@ -65,6 +65,29 @@ export function baselineView({ file, live, url, runs, metrics, errors, warnings,
   return { source, summary, ...(extended ? { extended: describeExtended(extended, runs) } : {}), rows, newErrors: errors.new, fixedErrors: errors.fixed, warnings };
 }
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const changesOf = (metrics, verdict) =>
+  Object.entries(metrics)
+    .filter(([, m]) => m.verdict === verdict)
+    .map(([metric, m]) => `${metric} ${describeChange(metric, m)}`);
+
+// The verdict of the comparison in one line, first in the report, so whoever reads a pull request knows
+// at once whether the page got slower: what regressed and the new errors; else what is inconclusive for
+// the worse and what to do; else that nothing regressed, with what improved. Each report adds its icon.
+export function baselineHeadline(comparison) {
+  const { source } = baselineView(comparison);
+  const { metrics, errors } = comparison;
+  const regressed = [...changesOf(metrics, "regressed"), ...(errors.new.length ? [plural(errors.new.length, "new error")] : [])];
+  if (regressed.length) return { verdict: "regressed", text: `Regressed against ${source}: ${regressed.join(", ")}` };
+  const inconclusive = inconclusiveForTheWorse(comparison).map((metric) => `${metric} ${describeChange(metric, metrics[metric])}`);
+  if (inconclusive.length) return { verdict: "inconclusive", text: `Inconclusive against ${source}: ${inconclusive.join(", ")}; ${MEASURE_AGAIN}` };
+  if (Object.values(metrics).every((m) => m.verdict === "not measured")) {
+    return { verdict: "not compared", text: `Nothing compared with ${source}: no metric was measured on both sides` };
+  }
+  const improved = changesOf(metrics, "improved");
+  return { verdict: "passed", text: `No regressions against ${source}${improved.length ? `; improved: ${improved.join(", ")}` : ""}` };
+}
+
 // What got worse, one line each, for --fail-on-regression: the metrics that regressed and the errors
 // that only this run has
 export function describeRegressions({ metrics, errors }) {

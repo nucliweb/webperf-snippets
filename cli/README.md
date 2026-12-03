@@ -306,7 +306,15 @@ With five runs or more on each side, the range gives way to a test of the runs t
 
 The errors that compare are the ones that decide the exit code: the issues of severity `error` of the steps of the workflow and the snippets that failed. Two errors are the same when they share their [code](https://github.com/nucliweb/webperf-snippets/blob/main/snippets/SCHEMA.md#issue-codes) and the resource they name, whatever their messages say; a resource of the page itself compares by its path and query, so the review app of a pull request, on another host, matches production. A snippet without codes on one side, as in a baseline of an earlier version, compares by message with the figures left out, so "Render-blocking CSS (69.21 KB)…" and "Render-blocking CSS (71.80 KB)…" are one error. An error that only this run has is new, and one that only the baseline had is fixed. Warnings and information do not compare, since they change too easily.
 
-The report adds the comparison after the usual one, and `--markdown` a table for the pull request comment. The JSON output carries it in `baseline`:
+The report opens with the verdict under its title, so a pull request comment says at once whether the page got slower, and adds the comparison after the usual report, which `--markdown` draws as a table. The verdict names every metric that regressed and the new errors; without them, the metrics inconclusive for the worse and what to do; and otherwise that nothing regressed, with what improved:
+
+```text
+❌ Regressed against https://example.com: LCP ▲ +380ms (+18%), 1 new error
+❔ Inconclusive against https://example.com: LCP ▲ +300ms (+14%); measure again, or with more runs
+✅ No regressions against https://example.com; improved: CLS ▼ −0.0800
+```
+
+In a matrix, each combination opens with its own. The JSON output carries the comparison in `baseline`:
 
 ```json
 "baseline": {
