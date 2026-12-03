@@ -1,6 +1,16 @@
 (() => {
-  const supported = globalThis.PerformanceObserver?.supportedEntryTypes ?? [];
   window.__webperfWebMCPTimingCleanup?.();
+  const [runtimeSurface, context] = document.modelContext ? [ "document.modelContext", document.modelContext ] : navigator.modelContext ? [ "navigator.modelContext", navigator.modelContext ] : "ontoolactivated" in window || "ontoolcancel" in window ? [ "window", null ] : [ "none", null ];
+  if (runtimeSurface === "none") {
+    const result = {
+      script: "WebMCP-Interaction-Timing",
+      status: "unsupported",
+      error: "WebMCP is not exposed on this page (requires Chrome WebMCP flags or an origin trial)."
+    };
+    window.getWebMCPTimingSummary = () => result;
+    return result;
+  }
+  const supported = globalThis.PerformanceObserver?.supportedEntryTypes ?? [];
   const cleanup = [];
   const observe = (type, options, collect) => {
     if (!supported.includes(type)) return false;
@@ -54,7 +64,6 @@
     window.getWebMCPTimingSummary = () => result;
     return result;
   }
-  const [runtimeSurface, context] = [ [ "document.modelContext", document.modelContext ], [ "navigator.modelContext", navigator.modelContext ], [ "window.toolManager", window.toolManager ] ].find(([, target]) => target) ?? [ "none", null ];
   const toolEvents = [];
   const totals = {
     toolactivated: 0,
@@ -95,17 +104,10 @@
     for (const stop of cleanup) stop();
     delete window.__webperfWebMCPTimingCleanup;
   };
-  const forms = document.querySelectorAll("form[toolname]");
-  const declarativeFormCount = forms.length;
-  const declarativeForms = Array.from(forms).slice(0, 50).map(form => ({
-    toolName: form.getAttribute("toolname").trim(),
-    autosubmit: form.hasAttribute("toolautosubmit"),
-    hasDescription: form.hasAttribute("tooldescription")
-  }));
   function summary() {
     const callbacks = frames.flatMap(frame => frame.scripts).filter(s => Number.isFinite(s.startTimeMs) && s.durationMs > 0 && Number.isFinite(s.durationMs));
     const delayedInteractions = [];
-    let overlaps = 0;
+    const overlappingItems = [];
     for (const [interactionId, windows] of delayedById) {
       let overlap = null;
       let maxInputDelayMs = 0;
@@ -119,26 +121,34 @@
           scriptDurationMs: script.durationMs
         };
       }
-      if (overlap) overlaps++;
       delayedInteractions.push({
         interactionId: interactionId,
         maxInputDelayMs: maxInputDelayMs,
         overlap: overlap
       });
+      if (overlap) overlappingItems.push({
+        interactionId: interactionId,
+        maxInputDelayMs: maxInputDelayMs,
+        ...overlap
+      });
     }
     delayedInteractions.sort((a, b) => b.maxInputDelayMs - a.maxInputDelayMs);
+    overlappingItems.sort((a, b) => b.maxInputDelayMs - a.maxInputDelayMs);
+    const canMeasureOverlap = loafSupported && eventTimingSupported;
+    const overlaps = overlappingItems.length;
     return {
       script: "WebMCP-Interaction-Timing",
       status: "ok",
-      count: totals.toolactivated + totals.toolcancel + frames.length + delayedById.size,
+      ...canMeasureOverlap ? {
+        count: overlaps,
+        items: overlappingItems.slice(0, 50)
+      } : {},
       details: {
         runtimeSurface: runtimeSurface,
         loafSupported: loafSupported,
         eventTimingSupported: eventTimingSupported,
         activationSupported: activationSupported,
         cancelSupported: cancelSupported,
-        declarativeFormCount: declarativeFormCount,
-        declarativeForms: declarativeForms,
         toolActivationCount: activationSupported ? totals.toolactivated : null,
         toolCancelCount: cancelSupported ? totals.toolcancel : null,
         toolEvents: activationSupported || cancelSupported ? toolEvents.slice() : null,
@@ -149,9 +159,9 @@
         })) : null,
         delayedInteractionCount: eventTimingSupported ? delayedById.size : null,
         delayedInteractions: eventTimingSupported ? delayedInteractions.slice(0, 50) : null,
-        overlappingInteractionCount: loafSupported && eventTimingSupported ? overlaps : null
+        overlappingInteractionCount: canMeasureOverlap ? overlaps : null
       },
-      issues: overlaps ? [ {
+      issues: canMeasureOverlap && overlaps ? [ {
         code: "webmcp-concurrent-inp-delay",
         severity: "warning",
         message: `Input delay of at least 100 ms overlapped a ToolExecuteCallback in ${overlaps} interaction(s).`
@@ -161,7 +171,7 @@
   window.getWebMCPTimingSummary = summary;
   const message = "Invoke a WebMCP tool and interact with the page, then call getWebMCPTimingSummary().";
   return {
-    ...summary(),
+    script: "WebMCP-Interaction-Timing",
     status: "tracking",
     message: message,
     getDataFn: "getWebMCPTimingSummary"

@@ -179,11 +179,11 @@ Measure and debug user interaction responsiveness.
 - Long Tasks tracking
 - Interaction tracking (INP debugging)
 - Interaction latency breakdown
-- WebMCP tool callbacks and overlapping input delays
 - Scroll performance analysis
 - Layout shifts during interaction
 - Forced synchronous layout
 - DOM size and depth analysis
+- WebMCP tool callbacks and overlapping input delays
 
 ### webperf-media
 

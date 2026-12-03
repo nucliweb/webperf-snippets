@@ -985,23 +985,26 @@ Interactions and Input-Latency-Breakdown read `first-input` as INP does, so an i
 
 #### WebMCP-Interaction-Timing (tracking)
 
-The initial result has `status: "tracking"`, `getDataFn: "getWebMCPTimingSummary"` and the same counts as the getter. The getter returns `ok` once observers are installed, including a valid empty observation. Both return the same `unsupported` object when neither timing entry type is available.
+On a page without WebMCP (`document.modelContext`, `navigator.modelContext`, or pre-Chrome-156 `window.ontoolactivated`/`window.ontoolcancel`), both the snippet and `getWebMCPTimingSummary()` return `status: "unsupported"`. The same applies when the browser supports neither `long-animation-frame` nor `event` timing entries.
 
-`count` adds observed activation and cancellation events, frames containing a native tool callback, and distinct interactions with input delay of at least 100 ms. Declarative forms are installation metadata. Sample limits are 50 forms, 50 recent tool events, 20 recent frames with up to 10 callback scripts each, and the 50 interactions with the longest input delays. Counts and overlap checks use all observations.
+When WebMCP and at least one timing observer are active, the initial return has `status: "tracking"` and `getDataFn: "getWebMCPTimingSummary"`. Calling `getWebMCPTimingSummary()` returns `status: "ok"`.
+
+Top-level `count` equals `details.overlappingInteractionCount` (the number of delayed interactions whose input delay overlapped a `ToolExecuteCallback` script interval), and `items` lists up to 50 overlapping delayed interactions ordered by longest input delay. Both `count` and `items` are omitted when either timing observer is unavailable. Sample limits in `details` are 50 recent tool events, 20 recent frames with up to 10 callback scripts each, and the 50 interactions with the longest input delays. Counts and overlap checks use all observations.
 
 ```json
 {
   "script": "WebMCP-Interaction-Timing",
   "status": "ok",
-  "count": 3,
+  "count": 1,
+  "items": [
+    { "interactionId": 7, "maxInputDelayMs": 120, "event": "click", "startMs": 1000, "processingStartMs": 1120, "scriptStartMs": 1100, "scriptDurationMs": 40 }
+  ],
   "details": {
     "runtimeSurface": "document.modelContext",
     "loafSupported": true,
     "eventTimingSupported": true,
     "activationSupported": true,
     "cancelSupported": true,
-    "declarativeFormCount": 1,
-    "declarativeForms": [{ "toolName": "search", "autosubmit": false, "hasDescription": true }],
     "toolActivationCount": 1,
     "toolCancelCount": 0,
     "toolEvents": [{ "type": "toolactivated", "toolName": "search", "timeMs": 980 }],

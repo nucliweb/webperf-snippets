@@ -156,7 +156,7 @@ https://github.com/nucliweb/webperf-snippets/assets/1307927/2987a2ca-3eef-4b73-8
 | ------------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------- |
 | [Core Web Vitals](https://webperf-snippets.net/CoreWebVitals/LCP)        | 7        | LCP, CLS and INP, with LCP sub-parts, trail, image entropy and video candidate          |
 | [Loading](https://webperf-snippets.net/Loading/TTFB)                     | 34       | TTFB, FCP, render-blocking resources, resource and priority hints, scripts, fonts, CSS, caching, compression, back/forward cache |
-| [Interaction](https://webperf-snippets.net/Interaction/Long-Animation-Frames) | 11  | WebMCP timing, long animation frames with script attribution, interactions, input latency, long tasks, layout shifts, forced layout, scroll performance, DOM size |
+| [Interaction](https://webperf-snippets.net/Interaction/Long-Animation-Frames) | 11  | Long animation frames with script attribution, interactions, input latency, long tasks, layout shifts, forced layout, scroll performance, DOM size, WebMCP timing |
 | [Media](https://webperf-snippets.net/Media/Image-Element-Audit)          | 4        | Image and video element audits, oversized images, SVG with embedded bitmaps                               |
 | [Resources](https://webperf-snippets.net/Resources/Network-Bandwidth-Connection-Quality) | 1 | Network bandwidth and connection quality                                       |
 | [DevTools Overrides](https://webperf-snippets.net/DevTools-Overrides)    | 2        | Fetch and XHR timeline, injected with a local override before the page scripts                           |

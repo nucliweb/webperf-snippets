@@ -133,11 +133,6 @@ Use this decision tree to automatically run follow-up snippets based on results:
 - **If specific interaction types are slow (e.g., click vs keyboard)** → Focus on that interaction type
 - **If interactions occur during page load** → Cross-check with **webperf-loading:JS-Execution-Time-Breakdown.js**
 
-### After WebMCP-Interaction-Timing.js
-
-- **If `webmcp-concurrent-inp-delay` is reported** → Inspect the event and callback timestamps in `overlap`, then run **Long-Animation-Frames-Script-Attribution.js** to see other work in those frames.
-- **If input delay is high with no measured overlap** → Run **Input-Latency-Breakdown.js** to compare interaction phases.
-
 ### After Input-Latency-Breakdown.js
 
 - **If Input Delay > 50ms** → Main thread was busy, run:
@@ -220,6 +215,11 @@ This is a utility snippet, use results to:
 - Identify precise script attribution
 - Measure style/layout/paint phases
 - No automatic follow-up, use data to inform next steps
+
+### After WebMCP-Interaction-Timing.js
+
+- **If `webmcp-concurrent-inp-delay` is reported** → Inspect the event and callback timestamps in `items`, then run **Long-Animation-Frames-Script-Attribution.js** to see other work in those frames.
+- **If input delay is high with no measured overlap** → Run **Input-Latency-Breakdown.js** to compare interaction phases.
 
 ### Performance Budget Thresholds
 
