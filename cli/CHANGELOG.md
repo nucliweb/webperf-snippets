@@ -11,6 +11,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 ### Added
 - With `--baseline`, the human and markdown reports open with the verdict of the comparison under their title, so a pull request comment says at once whether the page got slower: the metrics that regressed and the new errors (`❌ Regressed against https://example.com: LCP ▲ +380ms (+18%), 1 new error`); without them, the metrics inconclusive for the worse and what to do; otherwise `No regressions`, with what improved. In a matrix, each combination opens with its own. The JSON output does not change.
 
+### Changed
+- The CLI checks CSS-Complexity against `@projectwallace/css-analyzer` 10.1.0, whose `analyze()` takes the collectors to run and gives the size of all the embedded content, not of each type. Its counts of every fixture and selector of the tests are the ones of 9.9.9. It leaves out the selectors of `@scope` and `@supports selector()` preludes and the `data:` URLs of `@import`, which CSS-Complexity never counted.
+
 ## [1.20.0] — 2026-11-26
 
 It measures each page with its preconnects, in a persistent profile of its own, and ships the snippets of the collection 2.9.0: Resource-Hints judges each preconnect by the credentials mode of its requests and by whether its connection was reused, reads the hints of the `Link` header and suggests only the preconnects that help, and Resource-Hints-Validation reads the `Link` header too.
