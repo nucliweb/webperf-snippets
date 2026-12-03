@@ -182,7 +182,7 @@ function place(boxes, edges, cfg) {
     return { pos, edges: out };
   };
 
-  const base = solve([]);
+  const first = solve([]);
 
   // Consecutive siblings, in the order of their edges, that sit on the same rank: only those have an order.
   const targets = new Map();
@@ -198,10 +198,15 @@ function place(boxes, edges, cfg) {
   const pairs = [];
   for (const list of targets.values()) {
     for (let i = 0; i + 1 < list.length; i++) {
-      if (Math.abs(center(base, list[i], rankAxis) - center(base, list[i + 1], rankAxis)) < 0.5) pairs.push([list[i], list[i + 1]]);
+      if (Math.abs(center(first, list[i], rankAxis) - center(first, list[i + 1], rankAxis)) < 0.5) pairs.push([list[i], list[i + 1]]);
     }
   }
-  if (pairs.length === 0) return base;
+  if (pairs.length === 0) return first;
+
+  // dagre's arrangement can cross edges that the opposite order of the same siblings keeps apart, so when
+  // it crosses, that order is tried too and the arrangement with fewer crossings is the one to start from.
+  const reversed = countCrossings(first.edges) > 0 ? solve(pairs.map(([left, right]) => ({ left: right, right: left }))) : null;
+  const base = reversed && countCrossings(reversed.edges) < countCrossings(first.edges) ? reversed : first;
 
   const agreement = (res) => pairs.filter(([a, b]) => center(res, a, orderAxis) < center(res, b, orderAxis)).length;
   if (agreement(base) === pairs.length) return base;
