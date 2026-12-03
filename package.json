@@ -67,7 +67,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "globals": "^17.0.0",
     "pagefind": "^1.6.0",
     "terser": "^5.51.4",
