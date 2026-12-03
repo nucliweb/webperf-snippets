@@ -6,7 +6,7 @@ import { fieldDataView, historyView, subPartsView, navigationView } from "../cru
 import { describeThrottling } from "../throttling.js";
 import { describeRuns, describeAgreement } from "../runs.js";
 import { matrixView } from "./matrix-view.js";
-import { baselineView } from "./baseline-view.js";
+import { baselineView, baselineHeadline } from "./baseline-view.js";
 import { budgetRows, matrixBudgetFailures } from "./budgets-view.js";
 import { formatValue } from "./format.js";
 import { ANY_TERMINAL, fit, pad, room } from "./terminal.js";
@@ -297,9 +297,16 @@ function renderBaseline(comparison) {
   return lines;
 }
 
+// The verdict of the comparison under the title, in the colour of the verdict
+const HEADLINE_STYLE = { regressed: "red", inconclusive: "yellow", passed: "green", "not compared": "yellow" };
+
 export function reportHuman({ url, navMs, overview, results, pageErrors, verbose, crux, throttling, runs, baseline, budgets, terminal = ANY_TERMINAL, title = `WebPerf Snippets — ${url}` }) {
   const lines = [];
   lines.push(styleText(["bold"], title));
+  if (baseline) {
+    const headline = baselineHeadline(baseline);
+    lines.push(styleText(["bold", HEADLINE_STYLE[headline.verdict]], headline.text));
+  }
   lines.push(styleText("dim", `Navigated in ${navMs}ms`));
   if (throttling) lines.push(styleText("dim", `Throttling: ${describeThrottling(throttling)}`));
   if (runs) lines.push(...renderRuns(runs));

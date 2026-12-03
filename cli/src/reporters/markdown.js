@@ -5,7 +5,7 @@ import { isSummaryResult, summaryNumbers } from "./summary-view.js";
 import { describeThrottling } from "../throttling.js";
 import { describeRuns, describeAgreement } from "../runs.js";
 import { matrixView } from "./matrix-view.js";
-import { baselineView } from "./baseline-view.js";
+import { baselineView, baselineHeadline } from "./baseline-view.js";
 import { budgetRows, matrixBudgetFailures } from "./budgets-view.js";
 import { formatValue } from "./format.js";
 
@@ -215,9 +215,15 @@ function renderOverview({ overview, issues = [], results }) {
   return [...lines, ""];
 }
 
+const HEADLINE_ICON = { regressed: "❌", inconclusive: "❔", passed: "✅", "not compared": "⚠️" };
+
 export function reportMarkdown({ url, navMs, overview, issues, results, pageErrors, crux, throttling, runs, baseline, budgets, title = `WebPerf Results — ${url}` }) {
   const lines = [];
   if (title) lines.push(`## ${title}`);
+  if (baseline) {
+    const headline = baselineHeadline(baseline);
+    lines.push(`**${HEADLINE_ICON[headline.verdict]} ${headline.text}**`, "");
+  }
   lines.push(`> Navigated in ${navMs}ms`);
   if (throttling) lines.push(">", `> Throttling: ${describeThrottling(throttling)}`);
   if (runs) lines.push(">", `> ${describeRuns(runs)}`);
