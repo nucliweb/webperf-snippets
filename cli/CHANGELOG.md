@@ -8,6 +8,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 
 ## [Unreleased]
 
+## [1.21.0] — 2026-12-04
+
+With `--baseline`, the human and markdown reports open with the verdict of the comparison, so the comment of a pull request says in its first line whether the page got slower, and the tests of the CLI check CSS-Complexity against css-analyzer 10.
+
 ### Added
 - With `--baseline`, the human and markdown reports open with the verdict of the comparison under their title, so a pull request comment says at once whether the page got slower: the metrics that regressed and the new errors (`❌ Regressed against https://example.com: LCP ▲ +380ms (+18%), 1 new error`); without them, the metrics inconclusive for the worse and what to do; otherwise `No regressions`, with what improved. In a matrix, each combination opens with its own. The JSON output does not change.
 
