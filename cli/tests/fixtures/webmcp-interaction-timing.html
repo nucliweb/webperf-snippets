@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>WebMCP interaction timing fixture</title>
+  <style>
+    body { margin: 24px; font-family: system-ui, sans-serif; }
+    button { width: 200px; height: 60px; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <h1>WebMCP interaction timing fixture</h1>
+  <button id="action" type="button">Action</button>
+  <div id="click-status">idle</div>
+  <div id="tool-status">tool-idle</div>
+  <script>
+    function burn(ms) {
+      const end = performance.now() + ms;
+      while (performance.now() < end) {}
+    }
+
+    let clicks = 0;
+    document.getElementById("action").addEventListener("click", () => {
+      clicks++;
+      document.getElementById("click-status").textContent = "clicked-" + clicks;
+    });
+
+    if (document.modelContext) {
+      document.modelContext.registerTool({
+        name: "blocking_dom_tool",
+        description: "Blocks synchronously for 280 ms and updates the DOM",
+        inputSchema: { type: "object", properties: {} },
+        execute: () => {
+          burn(280);
+          document.getElementById("tool-status").textContent = "dom-" + Math.round(performance.now());
+          return { ok: true };
+        },
+      });
+
+      document.modelContext.registerTool({
+        name: "blocking_compute_tool",
+        description: "Blocks synchronously for 280 ms without mutating the DOM",
+        inputSchema: { type: "object", properties: {} },
+        execute: () => {
+          burn(280);
+          return { ok: true };
+        },
+      });
+    }
+
+    window.invokeFixtureTool = async (name) => {
+      const tools = await document.modelContext.getTools();
+      const tool = tools.find((t) => t.name === name);
+      if (!tool) throw new Error(`Tool not found: ${name}`);
+      return document.modelContext.executeTool(tool, {});
+    };
+
+    window.runTimerControl = () => {
+      setTimeout(() => {
+        burn(280);
+        document.getElementById("tool-status").textContent = "timer-" + Math.round(performance.now());
+      }, 20);
+    };
+  </script>
+</body>
+</html>

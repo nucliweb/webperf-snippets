@@ -180,7 +180,7 @@ return {
 - `status: "ok"` with `count: 0` when zero is a valid result (no long tasks, no long animation frames).
 - `status: "tracking"` with a `message` and its `getDataFn` when there is nothing to report yet and someone has to act first (no interactions recorded): nothing failed, the snippet is still recording. `status: "error"` is for a snippet that failed.
 
-**Scripts using this pattern:** INP, Interactions, Input-Latency-Breakdown, Layout-Shift-Loading-and-Interaction, Scroll-Performance, Long-Animation-Frames (ongoing tracking), LongTask (ongoing tracking), Long-Animation-Frames-Script-Attribution.
+**Scripts using this pattern:** INP, Interactions, Input-Latency-Breakdown, Layout-Shift-Loading-and-Interaction, Scroll-Performance, Long-Animation-Frames (ongoing tracking), LongTask (ongoing tracking), Long-Animation-Frames-Script-Attribution, WebMCP-Interaction-Timing.
 
 ### Pattern 4: Async scripts
 
@@ -983,6 +983,43 @@ Interactions and Input-Latency-Breakdown read `first-input` as INP does, so an i
 
 `items` is sorted slowest first, and `issues` lists at most the 10 slowest interactions that are not good.
 
+#### WebMCP-Interaction-Timing (tracking)
+
+On a page without WebMCP (`document.modelContext`, `navigator.modelContext`, or pre-Chrome-156 `window.ontoolactivated`/`window.ontoolcancel`), both the snippet and `getWebMCPTimingSummary()` return `status: "unsupported"`. The same applies when the browser supports neither `long-animation-frame` nor `event` timing entries.
+
+When WebMCP and at least one timing observer are active, the initial return has `status: "tracking"` and `getDataFn: "getWebMCPTimingSummary"`. Calling `getWebMCPTimingSummary()` returns `status: "ok"`.
+
+Top-level `count` equals `details.overlappingInteractionCount` (the number of delayed interactions whose input delay overlapped a `ToolExecuteCallback` script interval), and `items` lists up to 50 overlapping delayed interactions ordered by longest input delay. Both `count` and `items` are omitted when either timing observer is unavailable. Sample limits in `details` are 50 recent tool events, 20 recent frames with up to 10 callback scripts each, and the 50 interactions with the longest input delays. Counts and overlap checks use all observations.
+
+```json
+{
+  "script": "WebMCP-Interaction-Timing",
+  "status": "ok",
+  "count": 1,
+  "items": [
+    { "interactionId": 7, "maxInputDelayMs": 120, "event": "click", "startMs": 1000, "processingStartMs": 1120, "scriptStartMs": 1100, "scriptDurationMs": 40 }
+  ],
+  "details": {
+    "runtimeSurface": "document.modelContext",
+    "loafSupported": true,
+    "eventTimingSupported": true,
+    "activationSupported": true,
+    "cancelSupported": true,
+    "toolActivationCount": 1,
+    "toolCancelCount": 0,
+    "toolEvents": [{ "type": "toolactivated", "toolName": "search", "timeMs": 980 }],
+    "toolCallbackLoafCount": 1,
+    "toolCallbackFrames": [{ "startTimeMs": 990, "durationMs": 160, "scripts": [{ "startTimeMs": 1100, "durationMs": 40 }] }],
+    "delayedInteractionCount": 1,
+    "delayedInteractions": [{ "interactionId": 7, "maxInputDelayMs": 120, "overlap": { "event": "click", "startMs": 1000, "processingStartMs": 1120, "scriptStartMs": 1100, "scriptDurationMs": 40 } }],
+    "overlappingInteractionCount": 1
+  },
+  "issues": [{ "code": "webmcp-concurrent-inp-delay", "severity": "warning", "message": "Input delay of at least 100 ms overlapped a ToolExecuteCallback in 1 interaction(s)." }]
+}
+```
+
+The timing support flags report which observers started. Unsupported measurements and lists are `null`. If the browser advertises timing entries but neither observer can start, the snippet and getter return `error`. The overlap count requires both timing observers. Each delayed interaction includes one matching pair of intervals in `overlap`, or `null` when no match is available.
+
 #### Input-Latency-Breakdown (tracking)
 
 ```json
@@ -1679,6 +1716,12 @@ Each issue about one hint names its URL in `target`.
 | Code | Severity | When |
 |------|----------|------|
 | `slow-interaction` | warning or error | An interaction above 200 ms, an error above 500 ms; `target` is its type |
+
+### WebMCP-Interaction-Timing
+
+| Code | Severity | When |
+|------|----------|------|
+| `webmcp-concurrent-inp-delay` | warning | A positive-duration `ToolExecuteCallback` script interval intersects an event’s input-delay interval of at least 100 ms. Each interaction ID counts once. |
 
 ### Scroll-Performance
 
