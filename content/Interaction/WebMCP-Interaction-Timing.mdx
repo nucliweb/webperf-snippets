@@ -17,7 +17,7 @@ import { Snippet } from '../../components/Snippet'
 Measure whether a WebMCP tool callback ran while a click, tap, or key press waited at least 100 ms for its handler. Run the snippet, invoke a tool, interact with the page, then call `getWebMCPTimingSummary()`.
 
 <Callout type="warning">
-  WebMCP is experimental and requires Chrome WebMCP flags (`--enable-features=WebMCPTesting --enable-experimental-web-platform-features`) or an origin trial. Without WebMCP exposed on the page, the snippet returns `status: "unsupported"`. Long Animation Frames also only attribute the synchronous part of `execute` to `ToolExecuteCallback` (work after the first `await` or timer is attributed to that continuation instead), and in Chromium 159+ `document.modelContext.executeTool()` only produces a `ToolExecuteCallback` LoAF when `execute` triggers a rendering update (such as a DOM change), whereas DevTools CDP `WebMCP.invokeTool` still records non-rendering frames too.
+  WebMCP is experimental and needs Chrome's WebMCP flags (`--enable-features=WebMCPTesting --enable-experimental-web-platform-features`) or an origin trial. Only the synchronous part of `execute` is attributed to `ToolExecuteCallback`. A tool that does not update the page may not produce a long animation frame ([Chromium issue 593642231](https://issues.chromium.org/issues/593642231)).
 </Callout>
 
 ### Snippet
@@ -43,6 +43,7 @@ Timing observers request buffered entries. Running the snippet again replaces th
 
 ### Further reading
 
-- [WebMCP declarative API](https://developer.chrome.com/docs/ai/webmcp/declarative-api) | Chrome for Developers
+- [WebMCP overview](https://developer.chrome.com/docs/ai/webmcp) | Chrome for Developers
+- [WebMCP imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api) | Chrome for Developers
 - [Interactions](/Interaction/Interactions) | Inspect the input, processing and presentation phases
 - [Long animation frames script attribution](/Interaction/Long-Animation-Frames-Script-Attribution) | Inspect other scripts in long frames
