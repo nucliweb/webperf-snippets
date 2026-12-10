@@ -1,0 +1,49 @@
+---
+description: "Compares WebMCP callback timestamps with Event Timing to find interactions that waited at least 100 ms and overlapped a tool callback."
+browserSupport:
+  - api.PerformanceObserver.supportedEntryTypes_static
+browserSupportReported:
+  - api.PerformanceLongAnimationFrameTiming
+  - api.PerformanceScriptTiming
+  - api.PerformanceEventTiming
+---
+
+import snippet from '../../snippets/Interaction/WebMCP-Interaction-Timing.js?raw'
+import { Callout } from '../../components/Callout'
+import { Snippet } from '../../components/Snippet'
+
+# WebMCP interaction timing
+
+Measure whether a WebMCP tool callback ran while a click, tap, or key press waited at least 100 ms for its handler. Run the snippet, invoke a tool, interact with the page, then call `getWebMCPTimingSummary()`.
+
+<Callout type="warning">
+  WebMCP is experimental and needs Chrome's WebMCP flags (`--enable-features=WebMCPTesting --enable-experimental-web-platform-features`) or an origin trial. Only the synchronous part of `execute` is attributed to `ToolExecuteCallback`. A tool that does not update the page may not produce a long animation frame ([Chromium issue 593642231](https://issues.chromium.org/issues/593642231)).
+</Callout>
+
+### Snippet
+
+<Snippet code={snippet} />
+
+### Understanding the results
+
+| Field in `details` | What it measures |
+| --- | --- |
+| `toolEvents` | The last 50 `toolactivated` and `toolcancel` events received since installation, with their tool names. Each event type has its own count. |
+| `toolCallbackFrames` | The last 20 long animation frames containing a script whose invoker is `ToolExecuteCallback`. Each frame shows up to 10 callback intervals. |
+| `delayedInteractions` | Up to 50 interactions ranked by their longest input delay. Entries with the same positive `interactionId` count once, even if the browser delivers them in different batches. |
+| `overlappingInteractionCount` | The number of delayed interactions for which a callback ran during at least one event's input delay. Each matching interaction is also listed in top-level `items` and includes an example in `overlap`. |
+
+For example, a click arriving at 1,000 ms and starting processing at 1,120 ms waited 120 ms. A callback running from 1,100 ms to 1,140 ms overlaps that wait by 20 ms. A callback starting at 1,120 ms has zero overlap. The warning records concurrent work. Other main-thread work can also contribute to the wait.
+
+Top-level `count` equals `overlappingInteractionCount`, and `items` lists up to 50 overlapping delayed interactions ordered by longest input delay. Both `count` and `items` are omitted when either timing observer is unavailable.
+
+Timing observers request buffered entries. Running the snippet again replaces the observers and listeners, so the browser can replay buffered timings and tool event counts start fresh. The summary reports zero for an observed category with no matches and `null` for an unavailable measurement. It returns `unsupported` when WebMCP is not exposed on the page or when the browser offers neither timing entry type.
+
+### Browser support
+
+### Further reading
+
+- [WebMCP overview](https://developer.chrome.com/docs/ai/webmcp) | Chrome for Developers
+- [WebMCP imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api) | Chrome for Developers
+- [Interactions](/Interaction/Interactions) | Inspect the input, processing and presentation phases
+- [Long animation frames script attribution](/Interaction/Long-Animation-Frames-Script-Attribution) | Inspect other scripts in long frames
