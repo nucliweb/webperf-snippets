@@ -35,6 +35,10 @@ export default {
   "extension": {
     "title": "DevTools extension (beta)"
   },
+  "demos": {
+    "title": "Demos",
+    "display": "hidden"
+  },
   "visualizer": {
     "title": "Visualizer"
   }
