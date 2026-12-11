@@ -9,6 +9,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- The [Demos](https://webperf-snippets.net/demos) page lists every interactive demo, with what it shows, a link to open it and a link to the page that explains it.
 - The DevTools extension is in the [Chrome Web Store](https://chromewebstore.google.com/detail/webperf-snippets/lnoemoojedpphjfjpohipfmmgpjojagk), and Chrome keeps it up to date. The [extension page](https://webperf-snippets.net/extension) installs it from the store, keeps the zip of each release to load unpacked, and says how to move from the zip to the store: the two are different extensions for Chrome, so the audits and settings of the unpacked one stay with it.
 
 ### Changed

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { categoryCatalog } from "../lib/catalog";
 
 // A title with `code` in it, as the page writes it: "Get your `<head>` in order"
-function Title({ text }) {
+export function Title({ text }) {
   return text.split(/(`[^`]+`)/).map((part, i) => (part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code> : part));
 }
 
