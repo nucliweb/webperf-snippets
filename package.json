@@ -82,6 +82,9 @@
       "zod": "4.3.6"
     },
     "@xmldom/xmldom": "0.9.12",
-    "katex": "0.18.11"
+    "katex": "0.18.11",
+    "@ts-morph/common": {
+      "minimatch": "^11.0.12"
+    }
   }
 }
