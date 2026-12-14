@@ -66,6 +66,95 @@
       return null;
     }
   }
+  function mediaExcludesViewport(media) {
+    if (!media) return false;
+    try {
+      return !window.matchMedia(media).matches;
+    } catch {
+      return true;
+    }
+  }
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) url = url.replace(/,+$/, ""); else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++; else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({
+        url: url,
+        descriptor: descriptor
+      });
+    }
+    return candidates;
+  }
+  function imagePreloadUse(maxElements = 5000) {
+    const key = url => {
+      try {
+        const parsed = new URL(url, document.baseURI);
+        return parsed.origin + parsed.pathname + parsed.search;
+      } catch {
+        return null;
+      }
+    };
+    const collect = (urls, url) => {
+      const k = url ? key(url) : null;
+      if (k) urls.add(k);
+    };
+    let elementUrls = null;
+    let styleUrls = null;
+    let stylesComplete = true;
+    const readElements = () => {
+      const urls = new Set;
+      document.querySelectorAll("img").forEach(img => {
+        if (img.complete && img.currentSrc) return collect(urls, img.currentSrc);
+        collect(urls, img.getAttribute("src"));
+        parseSrcset(img.getAttribute("srcset")).forEach(c => collect(urls, c.url));
+        if (img.parentElement?.tagName === "PICTURE") img.parentElement.querySelectorAll("source").forEach(source => parseSrcset(source.getAttribute("srcset")).forEach(c => collect(urls, c.url)));
+      });
+      document.querySelectorAll("video[poster]").forEach(video => collect(urls, video.getAttribute("poster")));
+      document.querySelectorAll('input[type="image"][src]').forEach(input => collect(urls, input.getAttribute("src")));
+      document.querySelectorAll("image").forEach(image => collect(urls, image.getAttribute("href") || image.getAttribute("xlink:href")));
+      return urls;
+    };
+    const readStyles = () => {
+      const urls = new Set;
+      const elements = document.querySelectorAll("*");
+      stylesComplete = elements.length <= maxElements;
+      const properties = [ "background-image", "mask-image", "border-image-source", "list-style-image", "content" ];
+      for (let i = 0; i < Math.min(elements.length, maxElements); i++) for (const pseudo of [ null, "::before", "::after" ]) {
+        const style = getComputedStyle(elements[i], pseudo);
+        for (const property of properties) {
+          const value = style.getPropertyValue(property);
+          if (!value.includes("url(")) continue;
+          for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) collect(urls, match[2]);
+        }
+      }
+      return urls;
+    };
+    return (href, imagesrcset) => {
+      const wanted = [ href, ...parseSrcset(imagesrcset).map(c => c.url) ].filter(Boolean).map(key).filter(Boolean);
+      if (wanted.length === 0) return null;
+      elementUrls ||= readElements();
+      if (wanted.some(url => elementUrls.has(url))) return true;
+      styleUrls ||= readStyles();
+      if (wanted.some(url => styleUrls.has(url))) return true;
+      return stylesComplete ? false : null;
+    };
+  }
   if (document.readyState !== "complete") {
   }
   const headerHints = await readHeaderHints();
@@ -106,6 +195,8 @@
     return kb.toFixed(1) + " KB";
   };
   const usedResourceUrls = new Set(resources.map(r => urlWithoutHash(r.name)));
+  const imagePreloadUsed = imagePreloadUse();
+  const preloadWasUsed = link => link.getAttribute("as") === "image" ? imagePreloadUsed(link.href, link.getAttribute("imagesrcset")) !== false : usedResourceUrls.has(urlWithoutHash(link.href));
   const usedDomains = new Set(resources.map(r => getDomain(r.name)).filter(Boolean));
   usedDomains.add(location.origin);
   const allImgElements = document.querySelectorAll("img[src]");
@@ -116,14 +207,9 @@
       const media = link.getAttribute("media");
       const normalizedUrl = urlWithoutHash(href);
       const shortUrl = href.split("/").pop()?.split("?").shift() || href;
-      const wasUsed = usedResourceUrls.has(normalizedUrl);
+      const wasUsed = preloadWasUsed(link);
       const perfEntry = resources.find(r => urlWithoutHash(r.name) === normalizedUrl);
-      let mediaMatches = true;
-      if (media) try {
-        mediaMatches = window.matchMedia(media).matches;
-      } catch {
-        mediaMatches = false;
-      }
+      const mediaMatches = !mediaExcludesViewport(media);
       return {
         shortUrl: shortUrl,
         href: href,
@@ -267,20 +353,11 @@
       if (domain && domain !== location.origin && !usedDomains.has(domain)) lazyLoadedDomainsForSummary.add(domain);
     } catch {}
   });
-  const isConditionalPreload = l => {
-    const media = l.getAttribute("media");
-    if (!media) return false;
-    try {
-      return !window.matchMedia(media).matches;
-    } catch {
-      return true;
-    }
-  };
   const isUnusedConnection = l => {
     const domain = getDomain(l.href);
     return domain && !usedDomains.has(domain) && !lazyLoadedDomainsForSummary.has(domain);
   };
-  const unusedHintItems = [ ...preloadLinks.filter(l => !usedResourceUrls.has(urlWithoutHash(l.href)) && !isConditionalPreload(l)).map(l => ({
+  const unusedHintItems = [ ...preloadLinks.filter(l => !preloadWasUsed(l) && !mediaExcludesViewport(l.getAttribute("media"))).map(l => ({
     domain: getDomain(l.href),
     href: l.href,
     source: sourceOf(l),

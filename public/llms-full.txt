@@ -9909,6 +9909,124 @@ Checks whether the page uses each preload, preconnect and dns-prefetch it declar
   }
   // @end-shared readHeaderHints
 
+  // @shared mediaExcludesViewport
+  // True when the media query of a hint does not match this viewport, or cannot be parsed: a
+  // preload for another viewport is conditional, not unused
+  function mediaExcludesViewport(media) {
+    if (!media) return false;
+    try {
+      return !window.matchMedia(media).matches;
+    } catch {
+      return true;
+    }
+  }
+  // @end-shared mediaExcludesViewport
+
+  // @shared parseSrcset
+  // The candidates of a srcset or an imagesrcset, { url, descriptor }, split as the browser splits
+  // them: a URL runs to the first whitespace and may hold commas (a CDN path such as f_auto,q_auto),
+  // and a comma ends the descriptors of a candidate unless it is inside parentheses.
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) {
+        url = url.replace(/,+$/, "");
+      } else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++;
+          else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({ url, descriptor });
+    }
+    return candidates;
+  }
+  // @end-shared parseSrcset
+
+  // @shared imagePreloadUse
+  // Whether the page uses an image preload. The preload downloads its file whether anything uses it
+  // or not, so its Resource Timing entry proves nothing: it is used when its URL, or a candidate of
+  // its imagesrcset, is the file an <img> shows (currentSrc), a poster, an <input type="image">, an
+  // SVG <image>, or a url() of the computed style of an element or of its ::before or ::after. An
+  // <img> that has not picked its file yet, such as an off-screen lazy one, counts every candidate of
+  // its src, its srcset and the <source>s of its <picture>. Returns a function of (href, imagesrcset)
+  // that answers true, false, or null when it cannot tell: the page has more elements than the
+  // maxElements whose styles it reads, or the preload has no URL.
+  function imagePreloadUse(maxElements = 5000) {
+    const key = (url) => {
+      try {
+        const parsed = new URL(url, document.baseURI);
+        return parsed.origin + parsed.pathname + parsed.search;
+      } catch {
+        return null;
+      }
+    };
+    const collect = (urls, url) => {
+      const k = url ? key(url) : null;
+      if (k) urls.add(k);
+    };
+    let elementUrls = null;
+    let styleUrls = null;
+    let stylesComplete = true;
+
+    const readElements = () => {
+      const urls = new Set();
+      document.querySelectorAll("img").forEach((img) => {
+        if (img.complete && img.currentSrc) return collect(urls, img.currentSrc);
+        collect(urls, img.getAttribute("src"));
+        parseSrcset(img.getAttribute("srcset")).forEach((c) => collect(urls, c.url));
+        if (img.parentElement?.tagName === "PICTURE") {
+          img.parentElement.querySelectorAll("source").forEach((source) => parseSrcset(source.getAttribute("srcset")).forEach((c) => collect(urls, c.url)));
+        }
+      });
+      document.querySelectorAll("video[poster]").forEach((video) => collect(urls, video.getAttribute("poster")));
+      document.querySelectorAll('input[type="image"][src]').forEach((input) => collect(urls, input.getAttribute("src")));
+      document.querySelectorAll("image").forEach((image) => collect(urls, image.getAttribute("href") || image.getAttribute("xlink:href")));
+      return urls;
+    };
+
+    const readStyles = () => {
+      const urls = new Set();
+      const elements = document.querySelectorAll("*");
+      stylesComplete = elements.length <= maxElements;
+      const properties = ["background-image", "mask-image", "border-image-source", "list-style-image", "content"];
+      for (let i = 0; i < Math.min(elements.length, maxElements); i++) {
+        for (const pseudo of [null, "::before", "::after"]) {
+          const style = getComputedStyle(elements[i], pseudo);
+          for (const property of properties) {
+            const value = style.getPropertyValue(property);
+            if (!value.includes("url(")) continue;
+            for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) collect(urls, match[2]);
+          }
+        }
+      }
+      return urls;
+    };
+
+    return (href, imagesrcset) => {
+      const wanted = [href, ...parseSrcset(imagesrcset).map((c) => c.url)].filter(Boolean).map(key).filter(Boolean);
+      if (wanted.length === 0) return null;
+      elementUrls ||= readElements();
+      if (wanted.some((url) => elementUrls.has(url))) return true;
+      styleUrls ||= readStyles();
+      if (wanted.some((url) => styleUrls.has(url))) return true;
+      return stylesComplete ? false : null;
+    };
+  }
+  // @end-shared imagePreloadUse
+
 
   console.group("%c🔍 Resource Hints Validation", "font-weight: bold; font-size: 14px;");
 
@@ -9970,6 +10088,15 @@ Checks whether the page uses each preload, preconnect and dns-prefetch it declar
 
   // Create maps of used resources and domains
   const usedResourceUrls = new Set(resources.map(r => urlWithoutHash(r.name)));
+
+  // Whether the page used a preload. An image preload downloads its file whether the page shows it
+  // or not, so it is used when an element shows its file (null, when the page is too large to check
+  // every style, counts as used); any other preload, when the page requested its URL.
+  const imagePreloadUsed = imagePreloadUse();
+  const preloadWasUsed = (link) =>
+    link.getAttribute("as") === "image"
+      ? imagePreloadUsed(link.href, link.getAttribute("imagesrcset")) !== false
+      : usedResourceUrls.has(urlWithoutHash(link.href));
   const usedDomains = new Set(resources.map(r => getDomain(r.name)).filter(Boolean));
   usedDomains.add(location.origin);
 
@@ -9998,17 +10125,9 @@ Checks whether the page uses each preload, preconnect and dns-prefetch it declar
       const normalizedUrl = urlWithoutHash(href);
       const shortUrl = href.split("/").pop()?.split("?").shift() || href;
 
-      const wasUsed = usedResourceUrls.has(normalizedUrl);
+      const wasUsed = preloadWasUsed(link);
       const perfEntry = resources.find(r => urlWithoutHash(r.name) === normalizedUrl);
-
-      let mediaMatches = true;
-      if (media) {
-        try {
-          mediaMatches = window.matchMedia(media).matches;
-        } catch {
-          mediaMatches = false;
-        }
-      }
+      const mediaMatches = !mediaExcludesViewport(media);
 
       return {
         shortUrl,
@@ -10381,23 +10500,13 @@ Checks whether the page uses each preload, preconnect and dns-prefetch it declar
     } catch {}
   });
 
-  // A preload with a media query that does not match this viewport is conditional, not unused
-  const isConditionalPreload = (l) => {
-    const media = l.getAttribute("media");
-    if (!media) return false;
-    try {
-      return !window.matchMedia(media).matches;
-    } catch {
-      return true;
-    }
-  };
   const isUnusedConnection = (l) => {
     const domain = getDomain(l.href);
     return domain && !usedDomains.has(domain) && !lazyLoadedDomainsForSummary.has(domain);
   };
   const unusedHintItems = [
     ...preloadLinks
-      .filter((l) => !usedResourceUrls.has(urlWithoutHash(l.href)) && !isConditionalPreload(l))
+      .filter((l) => !preloadWasUsed(l) && !mediaExcludesViewport(l.getAttribute("media")))
       .map((l) => ({ domain: getDomain(l.href), href: l.href, source: sourceOf(l), requestCount: 0, action: "remove-unused-preload", recommendedHint: null })),
     ...preconnectLinks
       .filter(isUnusedConnection)
@@ -10572,6 +10681,157 @@ Lists the resource hints of the page, such as preload, prefetch, preconnect and 
   }
   // @end-shared formatBytes
 
+  // @shared detectFormat
+  // The image format of a URL: from the transformations of a CDN, the query or the extension.
+  // "auto (cdn)" when a CDN picks it, "auto (cdn?)" when the URL has no extension, as a CDN or a
+  // DAM that serves the format the browser accepts.
+  function detectFormat(url) {
+    if (!url) return "unknown";
+    const lower = url.toLowerCase();
+    const path = lower.split("?")[0];
+    const query = lower.includes("?") ? lower.split("?")[1] : "";
+
+    // Cloudinary path transforms: /f_auto/, /f_avif,q_auto/, etc.
+    const cloudinaryMatch = path.match(/\/f_(auto|avif|webp|jxl|png|jpg|jpeg|gif|svg)[,/]/);
+    if (cloudinaryMatch) {
+      const fmt = cloudinaryMatch[1];
+      return fmt === "auto" ? "auto (cdn)" : fmt === "jpeg" ? "jpg" : fmt;
+    }
+
+    // Query string params: ?fm=webp (imgix), ?format=avif (generic)
+    const qMatch = query.match(/(?:^|&)(?:fm|format)=(avif|webp|jxl|png|jpg|jpeg|gif|svg)(?:&|$)/);
+    if (qMatch) return qMatch[1] === "jpeg" ? "jpg" : qMatch[1];
+
+    // File extension in path
+    const extMatch = path.match(/\.(avif|webp|jxl|png|gif|svg|jpg|jpeg)(?:[?#]|$)/);
+    if (extMatch) return extMatch[1] === "jpeg" ? "jpg" : extMatch[1];
+
+    // No extension at all: likely a DAM or CDN serving format via Accept header
+    const lastSegment = path.split("/").pop() || "";
+    if (!lastSegment.includes(".")) return "auto (cdn?)";
+
+    return "unknown";
+  }
+  // @end-shared detectFormat
+
+  // @shared mediaExcludesViewport
+  // True when the media query of a hint does not match this viewport, or cannot be parsed: a
+  // preload for another viewport is conditional, not unused
+  function mediaExcludesViewport(media) {
+    if (!media) return false;
+    try {
+      return !window.matchMedia(media).matches;
+    } catch {
+      return true;
+    }
+  }
+  // @end-shared mediaExcludesViewport
+
+  // @shared parseSrcset
+  // The candidates of a srcset or an imagesrcset, { url, descriptor }, split as the browser splits
+  // them: a URL runs to the first whitespace and may hold commas (a CDN path such as f_auto,q_auto),
+  // and a comma ends the descriptors of a candidate unless it is inside parentheses.
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) {
+        url = url.replace(/,+$/, "");
+      } else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++;
+          else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({ url, descriptor });
+    }
+    return candidates;
+  }
+  // @end-shared parseSrcset
+
+  // @shared imagePreloadUse
+  // Whether the page uses an image preload. The preload downloads its file whether anything uses it
+  // or not, so its Resource Timing entry proves nothing: it is used when its URL, or a candidate of
+  // its imagesrcset, is the file an <img> shows (currentSrc), a poster, an <input type="image">, an
+  // SVG <image>, or a url() of the computed style of an element or of its ::before or ::after. An
+  // <img> that has not picked its file yet, such as an off-screen lazy one, counts every candidate of
+  // its src, its srcset and the <source>s of its <picture>. Returns a function of (href, imagesrcset)
+  // that answers true, false, or null when it cannot tell: the page has more elements than the
+  // maxElements whose styles it reads, or the preload has no URL.
+  function imagePreloadUse(maxElements = 5000) {
+    const key = (url) => {
+      try {
+        const parsed = new URL(url, document.baseURI);
+        return parsed.origin + parsed.pathname + parsed.search;
+      } catch {
+        return null;
+      }
+    };
+    const collect = (urls, url) => {
+      const k = url ? key(url) : null;
+      if (k) urls.add(k);
+    };
+    let elementUrls = null;
+    let styleUrls = null;
+    let stylesComplete = true;
+
+    const readElements = () => {
+      const urls = new Set();
+      document.querySelectorAll("img").forEach((img) => {
+        if (img.complete && img.currentSrc) return collect(urls, img.currentSrc);
+        collect(urls, img.getAttribute("src"));
+        parseSrcset(img.getAttribute("srcset")).forEach((c) => collect(urls, c.url));
+        if (img.parentElement?.tagName === "PICTURE") {
+          img.parentElement.querySelectorAll("source").forEach((source) => parseSrcset(source.getAttribute("srcset")).forEach((c) => collect(urls, c.url)));
+        }
+      });
+      document.querySelectorAll("video[poster]").forEach((video) => collect(urls, video.getAttribute("poster")));
+      document.querySelectorAll('input[type="image"][src]').forEach((input) => collect(urls, input.getAttribute("src")));
+      document.querySelectorAll("image").forEach((image) => collect(urls, image.getAttribute("href") || image.getAttribute("xlink:href")));
+      return urls;
+    };
+
+    const readStyles = () => {
+      const urls = new Set();
+      const elements = document.querySelectorAll("*");
+      stylesComplete = elements.length <= maxElements;
+      const properties = ["background-image", "mask-image", "border-image-source", "list-style-image", "content"];
+      for (let i = 0; i < Math.min(elements.length, maxElements); i++) {
+        for (const pseudo of [null, "::before", "::after"]) {
+          const style = getComputedStyle(elements[i], pseudo);
+          for (const property of properties) {
+            const value = style.getPropertyValue(property);
+            if (!value.includes("url(")) continue;
+            for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) collect(urls, match[2]);
+          }
+        }
+      }
+      return urls;
+    };
+
+    return (href, imagesrcset) => {
+      const wanted = [href, ...parseSrcset(imagesrcset).map((c) => c.url)].filter(Boolean).map(key).filter(Boolean);
+      if (wanted.length === 0) return null;
+      elementUrls ||= readElements();
+      if (wanted.some((url) => elementUrls.has(url))) return true;
+      styleUrls ||= readStyles();
+      if (wanted.some((url) => styleUrls.has(url))) return true;
+      return stylesComplete ? false : null;
+    };
+  }
+  // @end-shared imagePreloadUse
+
   // How many preconnects a page should have: each one is a connection that competes for the network
   // at the start of the load, so a handful for the earliest third-party origins is the usual advice
   const PRECONNECT_BUDGET = 4;
@@ -10631,6 +10891,7 @@ Lists the resource hints of the page, such as preload, prefetch, preconnect and 
         fetchpriority: link.fetchPriority || link.getAttribute("fetchpriority") || "",
         type: link.type || "",
         media: link.media || "",
+        imagesrcset: link.getAttribute("imagesrcset") || "",
         element: link,
         source: "dom",
       });
@@ -10733,9 +10994,24 @@ Lists the resource hints of the page, such as preload, prefetch, preconnect and 
   const preloads = allHints.filter((h) => h.rel === "preload");
   const loadedResources = performance.getEntriesByType("resource").filter((e) => !isOwnRequest(e));
 
+  const imagePreloadUsed = imagePreloadUse();
+
   preloads.forEach((preload) => {
-    const wasUsed = loadedResources.some((r) => r.name === preload.href);
-    if (!wasUsed) {
+    // A preload for another viewport is conditional: the browser does not download it here
+    if (mediaExcludesViewport(preload.media)) return;
+    if (preload.as === "image") {
+      // The preload downloads the image whether the page shows it or not: it is used when an element
+      // shows its file. null, when the page is too large to check every style, is not reported.
+      if (imagePreloadUsed(preload.href, preload.imagesrcset) === false) {
+        issues.push({
+          hint: preload,
+          code: "unused-preload",
+          issue: "Preloaded image that no element of the page shows, so it is downloaded and not used",
+          severity: "warning",
+          fix: "Preload the file the page shows (its currentSrc, or the source a <picture> picks), or remove the preload",
+        });
+      }
+    } else if (!loadedResources.some((r) => r.name === preload.href)) {
       issues.push({
         hint: preload,
         code: "unused-preload",
@@ -10745,6 +11021,38 @@ Lists the resource hints of the page, such as preload, prefetch, preconnect and 
       });
     }
   });
+
+  // An image preload of a format some browsers do not support, without type: a browser without
+  // support downloads a file it cannot use, where with type it skips the preload. The format comes
+  // from the response when the browser gives it, or from the URL.
+  const FORMAT_TYPES = { avif: "image/avif", jxl: "image/jxl" };
+  const FORMAT_NAMES = { avif: "an AVIF", jxl: "a JPEG XL" };
+  preloads
+    .filter((p) => p.as === "image" && !p.type && !mediaExcludesViewport(p.media))
+    .forEach((preload) => {
+      const absolute = (url) => {
+        try {
+          return new URL(url, document.baseURI).href;
+        } catch {
+          return "";
+        }
+      };
+      const urls = [preload.href, ...parseSrcset(preload.imagesrcset).map((c) => absolute(c.url))].filter(Boolean);
+      const formatOf = (url) => {
+        const contentType = loadedResources.find((r) => r.name === url)?.contentType || "";
+        const fromResponse = Object.keys(FORMAT_TYPES).find((f) => contentType === FORMAT_TYPES[f]);
+        return fromResponse || detectFormat(url);
+      };
+      const format = urls.map(formatOf).find((f) => f in FORMAT_TYPES);
+      if (!format) return;
+      issues.push({
+        hint: preload,
+        code: "preload-image-no-type",
+        issue: `Preload of ${FORMAT_NAMES[format]} image without type, which a browser without support for the format downloads and cannot use`,
+        severity: "info",
+        fix: `Add type="${FORMAT_TYPES[format]}", so that a browser without support skips the preload`,
+      });
+    });
 
   // Preconnects and dns-prefetches, for the origins that need no other hint
   const preconnects = allHints.filter(

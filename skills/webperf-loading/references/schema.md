@@ -1593,7 +1593,8 @@ Each issue about one hint names its URL in `target`.
 | `font-preload-no-crossorigin` | error | A font preload without `crossorigin`, which fetches the font twice |
 | `preconnect-no-crossorigin` | warning | Requests without credentials (fonts, module scripts, scripts with `crossorigin`) go to an origin whose preconnects have no `crossorigin`; one issue per origin |
 | `preconnect-crossorigin-only` | warning | Requests with credentials (images, stylesheets, scripts without `crossorigin`) go to an origin whose only preconnects have `crossorigin`; one issue per origin |
-| `unused-preload` | warning | A preload that the page did not use during the load |
+| `unused-preload` | warning | A preload that the page did not use during the load. An image preload is used when an element shows its file (an `<img>` by its `currentSrc`, a poster, an SVG `<image>`, a `url()` of the computed style), since the preload downloads it either way; a preload whose `media` does not match the viewport is not reported |
+| `preload-image-no-type` | info | An image preload of AVIF or JPEG XL, by its URL or its response, without `type`: a browser without support downloads a file it cannot use |
 | `preconnect-not-reused` | warning | The first request of a preconnect's credentials mode opened a new connection (`firstUseConnection: "new"`): the preconnected one was closed before it |
 | `unused-preconnect` | warning | A preconnect that no request of its credentials mode used, or a dns-prefetch to a host the page loaded nothing from |
 | `too-many-preloads` | warning | More than 6 preloads |

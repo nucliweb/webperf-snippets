@@ -10,11 +10,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - The [Demos](https://webperf-snippets.net/demos) page lists every interactive demo, with what it shows, a link to open it and a link to the page that explains it.
+- Resource-Hints reports `preload-image-no-type` (info): an image preload of AVIF or JPEG XL, by its URL or its response, without `type`. A browser without support for the format downloads a file it cannot use, where with `type` it skips the preload.
 - The DevTools extension is in the [Chrome Web Store](https://chromewebstore.google.com/detail/webperf-snippets/lnoemoojedpphjfjpohipfmmgpjojagk), and Chrome keeps it up to date. The [extension page](https://webperf-snippets.net/extension) installs it from the store, keeps the zip of each release to load unpacked, and says how to move from the zip to the store: the two are different extensions for Chrome, so the audits and settings of the unpacked one stay with it.
 
 ### Changed
 - The GitHub Action is [`nucliweb/webperf-snippets-action`](https://github.com/nucliweb/webperf-snippets-action), in the GitHub Marketplace, with its own releases: it compares the preview deploy of a pull request with production in the same run and keeps one comment on the pull request, with the verdict at the top. `.github/actions/webperf-snippets` runs it with the inputs it had, so the workflows that use that path keep working, and the CLI documentation uses the new one.
 - The Privacy section of the [extension page](https://webperf-snippets.net/extension) says that, with Allow in Incognito, private windows share the storage of the extension with the normal ones, so an audit run in a private window is saved with the others and stays after the window closes.
+
+### Fixed
+- Resource-Hints and Resource-Hints-Validation counted an image preload as used when its file was requested, and the preload requests it itself, so a preload of a file the page never shows, such as the AVIF of a `<picture>` that loads JPEG XL, was never reported, and a preload with `imagesrcset` and no `href` was always reported. An image preload is used when an element shows its file: the image an `<img>` displays (`currentSrc`), a poster, an `<input type="image">`, an SVG `<image>`, or a `url()` of the computed style of an element or its `::before` and `::after`. An off-screen lazy image that has not picked its file counts all its candidates, and on a page with more than 5,000 elements a preload no element uses is not reported. The [Resource-Hints page](https://webperf-snippets.net/Loading/Resource-Hints#unused-image-preloads) explains it. The helpers are shared with `// @shared imagePreloadUse`, `parseSrcset` and `mediaExcludesViewport`.
+- Resource-Hints reported a preload whose `media` does not match the viewport as unused. Like Resource-Hints-Validation, it leaves it out: the browser does not download it on that viewport.
 
 ## [2.9.0] — 2026-11-26
 

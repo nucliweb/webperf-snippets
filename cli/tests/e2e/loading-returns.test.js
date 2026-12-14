@@ -361,6 +361,59 @@ describe("Resource-Hints, origins that need a preconnect", () => {
   }, 30000);
 });
 
+describe("Resource-Hints and Resource-Hints-Validation, image preloads", () => {
+  // A preload downloads its URL whether the page uses it or not, so an image preload is used when
+  // an element shows that file, not when the file is in Resource Timing
+  const unusedPreloads = (r) => r.issues.filter((i) => i.code === "unused-preload");
+  const removeUnusedPreloads = (r) => r.items.filter((i) => i.action === "remove-unused-preload");
+
+  it("reports a preloaded image that no element shows, though the preload downloaded it", async () => {
+    const r = await runOn("/preload-image-unused", "Loading/Resource-Hints");
+    expect(unusedPreloads(r)).toEqual([expect.objectContaining({ severity: "warning", target: `${servers.base}/hero.png?other` })]);
+    const v = await runOn("/preload-image-unused", "Loading/Resource-Hints-Validation");
+    expect(removeUnusedPreloads(v).map((i) => i.href)).toEqual([`${servers.base}/hero.png?other`]);
+  }, 60000);
+
+  it("reports the preload of a format the <picture> does not load", async () => {
+    const r = await runOn("/preload-image-picture", "Loading/Resource-Hints");
+    expect(unusedPreloads(r).map((i) => i.target)).toEqual([`${servers.base}/hero.png?avif`]);
+    const v = await runOn("/preload-image-picture", "Loading/Resource-Hints-Validation");
+    expect(removeUnusedPreloads(v).map((i) => i.href)).toEqual([`${servers.base}/hero.png?avif`]);
+  }, 60000);
+
+  it.each([
+    ["an <img>", "/preload-image-used"],
+    ["an <img> with the same srcset, for a preload with imagesrcset and no href", "/preload-image-srcset"],
+    ["a CSS background", "/preload-image-background"],
+    ["the background of a ::before", "/preload-image-pseudo"],
+    ["a <video> poster", "/preload-image-poster"],
+    ["a lazy image that has not picked its file yet", "/preload-image-lazy"],
+    ["nothing, but its media query does not match this viewport", "/preload-image-conditional"],
+  ])("does not report an image preload used by %s", async (_, path) => {
+    const r = await runOn(path, "Loading/Resource-Hints");
+    expect(unusedPreloads(r)).toEqual([]);
+    const v = await runOn(path, "Loading/Resource-Hints-Validation");
+    expect(removeUnusedPreloads(v)).toEqual([]);
+  }, 60000);
+
+  it("judges a preload for another viewport as conditional, not unused, whatever it preloads", async () => {
+    const r = await runOn("/hints-conditional", "Loading/Resource-Hints");
+    expect(unusedPreloads(r)).toEqual([]);
+  }, 60000);
+
+  it("reports a preload of a format some browsers do not support when it has no type, from its URL or its response", async () => {
+    for (const [path, url] of [["/preload-image-no-type", "/hero.jxl"], ["/preload-image-no-type-header", "/image-avif"]]) {
+      const r = await runOn(path, "Loading/Resource-Hints");
+      const noType = r.issues.filter((i) => i.code === "preload-image-no-type");
+      expect(noType).toEqual([expect.objectContaining({ severity: "info", target: `${servers.base}${url}` })]);
+    }
+    const typed = await runOn("/preload-image-typed", "Loading/Resource-Hints");
+    expect(typed.issues.map((i) => i.code)).not.toContain("preload-image-no-type");
+    const png = await runOn("/preload-image-used", "Loading/Resource-Hints");
+    expect(png.issues.map((i) => i.code)).not.toContain("preload-image-no-type");
+  }, 60000);
+});
+
 describe("Resource-Hints, hints in the Link header", () => {
   it("reads the hints of the Link header and tells them from those of the HTML", async () => {
     const r = await runOn("/hints-header", "Loading/Resource-Hints");
