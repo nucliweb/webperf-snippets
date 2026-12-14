@@ -1,9 +1,11 @@
 name: webperf-snippets
-description: Run webperf-snippets headlessly and gate on performance budgets
+description: Runs nucliweb/webperf-snippets-action@v1, the Action in the GitHub Marketplace, with the same inputs. Use that path for the baseline and the comment on the pull request.
 branding:
   icon: activity
   color: blue
 
+# Kept for the workflows that use this path. The code of the Action, its tests and its releases are in
+# https://github.com/nucliweb/webperf-snippets-action; this file only passes the inputs on.
 inputs:
   url:
     description: URL to measure
@@ -12,25 +14,25 @@ inputs:
     description: Workflow to run (core-web-vitals, loading, audit, interaction)
     default: core-web-vitals
   budget-lcp:
-    description: LCP budget in ms. The run fails if it is exceeded or LCP was not measured. "auto" is 2500 with the core-web-vitals workflow and no budget with the others, which do not measure LCP. Empty disables the check.
+    description: LCP budget in ms. "auto" is 2500 with the core-web-vitals workflow and no budget with the others. Empty disables the check.
     default: auto
   budget-fcp:
-    description: FCP budget in ms, for the loading workflow. The run fails if it is exceeded or FCP was not measured. Empty disables the check.
+    description: FCP budget in ms, for the loading workflow. Empty disables the check.
     default: ""
   budget-ttfb:
-    description: TTFB budget in ms, for the loading and audit workflows. The run fails if it is exceeded or TTFB was not measured. Empty disables the check.
+    description: TTFB budget in ms, for the loading and audit workflows. Empty disables the check.
     default: ""
   budget-cls:
-    description: CLS budget. The run fails if it is exceeded or CLS was not measured. "auto" is 0.1 with the core-web-vitals workflow and no budget with the others, which do not measure CLS. Empty disables the check.
+    description: CLS budget. "auto" is 0.1 with the core-web-vitals workflow and no budget with the others. Empty disables the check.
     default: auto
   budget-inp:
-    description: INP budget in ms, for the interaction workflow with clicks or key presses. The run fails if it is exceeded or INP was not measured. Empty disables the check.
+    description: INP budget in ms, for the interaction workflow with clicks or key presses. Empty disables the check.
     default: ""
   fail-on:
-    description: The issues of the snippets that make the CLI exit with 1, its --fail-on flag. "error" (the default of the CLI), "warning" for errors and warnings, or "never" to let only the budgets decide. Empty leaves the default of the CLI.
+    description: The issues of the snippets that make the CLI exit with 1, its --fail-on flag (error, warning or never). Empty leaves the default of the CLI.
     default: ""
   fail-on-budget:
-    description: Fail the step when a budget is exceeded or a snippet errors. Set to "false" to read the exit-code output and decide yourself, for example to post the markdown first.
+    description: Fail the step when the CLI exits with an error. "false" to read the exit-code output and decide in a later step.
     default: "true"
   cli-version:
     description: Version of the webperf-snippets npm package to run
@@ -38,37 +40,25 @@ inputs:
 
 outputs:
   markdown:
-    description: Formatted results as markdown
-    value: ${{ steps.run.outputs.markdown }}
+    description: The report as markdown
+    value: ${{ steps.action.outputs.markdown }}
   exit-code:
     description: Exit code of the CLI (0 passed, 1 budget exceeded or a snippet errored, 2 usage error)
-    value: ${{ steps.run.outputs.exit-code }}
+    value: ${{ steps.action.outputs.exit-code }}
 
 runs:
   using: composite
   steps:
-    - name: Install webperf-snippets and Playwright
-      shell: bash
-      env:
-        WEBPERF_CLI_VERSION: ${{ inputs.cli-version }}
-      run: npm install --no-save --prefix "$RUNNER_TEMP/webperf-snippets" "webperf-snippets@$WEBPERF_CLI_VERSION" playwright
-
-    - name: Install Chromium
-      shell: bash
-      run: '"$RUNNER_TEMP/webperf-snippets/node_modules/.bin/playwright" install --with-deps chromium'
-
-    - name: Measure
-      id: run
-      shell: bash
-      env:
-        WEBPERF_CMD: node ${{ runner.temp }}/webperf-snippets/node_modules/webperf-snippets/src/bin.js
-        WEBPERF_URL: ${{ inputs.url }}
-        WEBPERF_WORKFLOW: ${{ inputs.workflow }}
-        WEBPERF_BUDGET_LCP: ${{ inputs.budget-lcp }}
-        WEBPERF_BUDGET_FCP: ${{ inputs.budget-fcp }}
-        WEBPERF_BUDGET_TTFB: ${{ inputs.budget-ttfb }}
-        WEBPERF_BUDGET_CLS: ${{ inputs.budget-cls }}
-        WEBPERF_BUDGET_INP: ${{ inputs.budget-inp }}
-        WEBPERF_FAIL_ON: ${{ inputs.fail-on }}
-        WEBPERF_FAIL_ON_BUDGET: ${{ inputs.fail-on-budget }}
-      run: bash "${{ github.action_path }}/run.sh"
+    - id: action
+      uses: nucliweb/webperf-snippets-action@v1
+      with:
+        url: ${{ inputs.url }}
+        workflow: ${{ inputs.workflow }}
+        budget-lcp: ${{ inputs.budget-lcp }}
+        budget-fcp: ${{ inputs.budget-fcp }}
+        budget-ttfb: ${{ inputs.budget-ttfb }}
+        budget-cls: ${{ inputs.budget-cls }}
+        budget-inp: ${{ inputs.budget-inp }}
+        fail-on: ${{ inputs.fail-on }}
+        fail-on-budget: ${{ inputs.fail-on-budget }}
+        cli-version: ${{ inputs.cli-version }}

@@ -19,9 +19,8 @@ jobs:
       pull-requests: write
 
     steps:
-      # Pinned to a commit of main until the Action has a release
       - name: Compare the preview with production
-        uses: nucliweb/webperf-snippets-action@25e3df2542fb4669bd48912d508d05dbb71c36ce
+        uses: nucliweb/webperf-snippets-action@v1
         with:
           url: ${{ github.event.deployment_status.environment_url }}
           baseline: https://webperf-snippets.net
