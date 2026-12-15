@@ -85,6 +85,12 @@ describe("Image-Element-Audit, LCP image", () => {
     expect(r.details.lcpCandidate.preloadMismatch).toBeNull();
   }, 60000);
 
+  it("asks for no decoding value on the LCP image, which does not paint it sooner, and still returns the attribute", async () => {
+    const r = await runOn("/lcp-image");
+    expect(r.issues.filter((i) => /decoding/i.test(i.code) || /decoding/i.test(i.message))).toEqual([]);
+    expect(r.items.find((i) => i.isLCP).decoding).toBe("(not set)");
+  }, 60000);
+
   it("rates a missing preload as info when the image is in the HTML, where the browser finds it early", async () => {
     const r = await runOn("/lcp-image");
     expect(r.issues.filter((i) => i.code === "lcp-not-preloaded")).toEqual([expect.objectContaining({ severity: "info" })]);

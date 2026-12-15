@@ -22,7 +22,6 @@ Audits all `<img>` elements on the page against image performance best practices
 | ------------------------------------------------------- | --------------------------------- |
 | LCP image missing `fetchpriority="high"`                | The LCP `<img>`                   |
 | LCP image with `loading="lazy"`                         | The LCP `<img>`                   |
-| LCP image without `decoding="sync"`                     | The LCP `<img>`                   |
 | In-viewport image with `loading="lazy"`                 | Above-the-fold images             |
 | Off-viewport image missing `loading="lazy"`             | Below-the-fold images             |
 | Off-viewport image with `fetchpriority="high"`          | Below-the-fold images             |
@@ -39,8 +38,10 @@ Every image on a page falls into one of three roles, each with its own optimal c
 
 ```html
 <link rel="preload" as="image" href="hero.avif" fetchpriority="high" />
-<img src="hero.avif" fetchpriority="high" decoding="sync" width="1200" height="630" alt="..." />
+<img src="hero.avif" fetchpriority="high" width="1200" height="630" alt="..." />
 ```
+
+The snippet asks for no `decoding` value on the LCP image. `decoding` does not make the browser paint an image sooner: it decides whether the content around the image waits for it to be decoded (`sync`) or paints without it (`async`). The snippet reports the attribute of each image and leaves it to that choice.
 
 <Callout type="info">
 A `<link rel="preload">` in the `<head>` lets the browser fetch the LCP image before it finds the image itself. That matters when it finds the image late, as one injected by JavaScript: an `<img>` in the HTML, also inside a `<picture>`, is found by the preload scanner while the HTML is parsed, so `fetchpriority="high"` on it matters more. A preload has to download the file the image shows: one of another file, such as the AVIF of a `<picture>` that loads JPEG XL, is a second download that delays the image. Pair the preload with `fetchpriority="high"` to boost it above other preloaded resources.
@@ -107,7 +108,7 @@ The snippet takes the LCP candidate from the Largest Contentful Paint entry the 
 | Field           | Description                                                                           |
 | --------------- | ------------------------------------------------------------------------------------- |
 | `fetchpriority` | ✅ `high` is correct · ⚠️ any other value is a missed optimisation                    |
-| `decoding`      | `sync` is recommended for LCP; `async` or `auto` adds decoding latency                |
+| `decoding`      | The attribute as set; it decides whether other content waits for the image to decode, not when the image paints |
 | `loading`       | `lazy` on the LCP image delays loading and harms the LCP score                        |
 | `format`        | Detected from `currentSrc`, reflects what the browser actually loaded                |
 | `preload`       | ✅ `found (fetchpriority=high)` · ⚠️ `found (no fetchpriority=high)` · ⚠️ `another file is preloaded` · ⚠️ `not found` |
@@ -138,7 +139,6 @@ The snippet takes the LCP candidate from the Largest Contentful Paint entry the 
 | LCP image: `loading="lazy"`                         | 🔴 Error   | Browser defers the most important image on the page                              |
 | Off-viewport: `fetchpriority="high"`                | 🔴 Error   | High priority fetch for an image the user cannot see                             |
 | Conflict: `loading="lazy"` + `fetchpriority="high"` | 🔴 Error   | Contradictory signals, browser ignores one or both                              |
-| LCP image: no `decoding="sync"`                     | ⚠️ Warning | Async decoding adds latency before the image is painted                          |
 | In-viewport: `loading="lazy"`                       | ⚠️ Warning | Deferring a visible image delays its display                                     |
 | Off-viewport: no `loading="lazy"`                   | ⚠️ Warning | Image loads eagerly, consuming bandwidth before it is needed                     |
 | Missing `width`/`height`                            | ⚠️ Warning | No reserved space causes layout shift when the image loads (CLS)                 |
@@ -179,7 +179,7 @@ The browser already assigns low priority to off-viewport images during initial l
 
 ```html
 <!-- Active carousel slide — likely LCP -->
-<img src="slide-1.avif" fetchpriority="high" decoding="sync" width="1200" height="630" alt="..." />
+<img src="slide-1.avif" fetchpriority="high" width="1200" height="630" alt="..." />
 
 <!-- Hidden carousel slides — deprioritise explicitly -->
 <img src="slide-2.avif" fetchpriority="low" loading="lazy" width="1200" height="630" alt="..." />

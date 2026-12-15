@@ -424,8 +424,6 @@
         issues.push({ code: "lcp-no-fetchpriority", s: "error", msg: 'Add fetchpriority="high" to the LCP image' });
       if (loading === "lazy")
         issues.push({ code: "lcp-lazy", s: "error", msg: 'Remove loading="lazy" from the LCP image' });
-      if (decoding !== "sync")
-        issues.push({ code: "lcp-not-decoding-sync", s: "warning", msg: 'Consider decoding="sync" for the LCP image' });
       const preload = findPreloadForLcp(img, imagePreloads);
       lcpPreload = preload.match;
       lcpPreloadMismatch = preload.mismatchUrl;
@@ -603,7 +601,7 @@
   console.log("");
   console.log("%c  ⭐ LCP image + preload:", "color: #22c55e;");
   console.log(
-    '%c  <link rel="preload" as="image" href="hero.avif" fetchpriority="high">\n  <img src="hero.avif" fetchpriority="high" decoding="sync" width="1200" height="630" alt="...">',
+    '%c  <link rel="preload" as="image" href="hero.avif" fetchpriority="high">\n  <img src="hero.avif" fetchpriority="high" width="1200" height="630" alt="...">',
     "font-family: monospace;",
   );
   console.log("");

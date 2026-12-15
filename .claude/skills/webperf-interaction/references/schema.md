@@ -1698,7 +1698,6 @@ Each issue names its image in `target`, except `lcp-not-img` and `images-without
 | `lcp-not-img` | info | The LCP element is not an `<img>` |
 | `lcp-no-fetchpriority` | error | The LCP image has no `fetchpriority="high"` |
 | `lcp-lazy` | error | The LCP image has `loading="lazy"` |
-| `lcp-not-decoding-sync` | warning | The LCP image has no `decoding="sync"` |
 | `lcp-not-preloaded` | info or warning | The LCP image has no `<link rel="preload" as="image">`; a warning when the browser requested it after parsing the HTML (`startTime` after `domInteractive`), as an image JavaScript inserts |
 | `lcp-preload-mismatch` | warning | No preload matches the LCP image, and an image preload downloaded a file that no element shows (`details.lcpCandidate.preloadMismatch`): two downloads. Preloads for another viewport, skipped by their `type` or used by another element are left out |
 | `lcp-preload-no-fetchpriority` | info | The preload of the LCP image has no `fetchpriority="high"` |
