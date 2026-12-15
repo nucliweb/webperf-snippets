@@ -127,6 +127,10 @@ Use this decision tree to automatically run follow-up snippets based on results:
   - Appropriate format for content type
   - Format-specific compression settings
 
+- **If `srcset` or `sizes` issues found** (`srcset-invalid-descriptor`, `srcset-mixed-descriptors`, `srcset-w-without-sizes`, `sizes-invalid-length`, `sizes-unreachable-condition`) → Run:
+  1. **Oversized-Images.js** (how many pixels each of those images downloads for nothing)
+  2. Recommend `w` descriptors with a `sizes` that lists conditions from the widest down and ends with a default
+
 - **If images much larger than display size** → Recommend:
   - Responsive images with srcset
   - Appropriate image CDN sizing

@@ -1221,6 +1221,7 @@ Returns buffered long tasks immediately. Ongoing tracking continues. `items` lis
       "hasDimensions": true,
       "hasSrcset": false,
       "hasSizes": false,
+      "srcsetDescriptor": null,
       "inPicture": false,
       "issues": []
     }
@@ -1701,6 +1702,12 @@ Each issue names its image in `target`, except `lcp-not-img` and `images-without
 | `lcp-not-preloaded` | info or warning | The LCP image has no `<link rel="preload" as="image">`; a warning when the browser requested it after parsing the HTML (`startTime` after `domInteractive`), as an image JavaScript inserts |
 | `lcp-preload-mismatch` | warning | No preload matches the LCP image, and an image preload downloaded a file that no element shows (`details.lcpCandidate.preloadMismatch`): two downloads. Preloads for another viewport, skipped by their `type` or used by another element are left out |
 | `lcp-preload-no-fetchpriority` | info | The preload of the LCP image has no `fetchpriority="high"` |
+| `srcset-invalid-descriptor` | error | A `srcset` candidate (of the `<img>` or a `<source>` of its `<picture>`) whose descriptor is not `w` or `x`, such as `600px`: the browser drops it |
+| `srcset-mixed-descriptors` | error | A `srcset` with `w` and `x` descriptors (a candidate without one counts as `1x`) |
+| `srcset-w-without-sizes` | warning | `w` descriptors without `sizes` on an image narrower than 90% of the viewport: the browser picks a file for `100vw` |
+| `sizes-invalid-length` | error | A `sizes` entry that does not end in a CSS length (`600w`, `50%`): the browser skips it |
+| `sizes-without-w-descriptors` | info | `sizes` with no `w` descriptor in the `srcset`, and no invalid descriptor: it has no effect |
+| `sizes-unreachable-condition` | warning | A `sizes` entry the browser never uses: it comes after an entry without condition, or a `(min-width)` after a smaller one (a `(max-width)` after a larger one) in the same unit. Other conditions are not judged |
 | `lcp-preload-sizes-mismatch` | info | The preload of the LCP image uses `imagesrcset` with an `imagesizes` different from the `sizes` of the image (or of the `<source>` it picked) |
 | `lazy-in-viewport` | warning | An image in the viewport with `loading="lazy"` |
 | `eager-off-viewport` | warning | An image outside the viewport without `loading="lazy"` |
