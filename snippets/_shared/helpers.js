@@ -326,6 +326,20 @@ function detectFormat(url) {
 }
 // @end-shared detectFormat
 
+// @shared withoutHash
+// The absolute URL of url without its fragment, to compare a hint, an element and a Resource Timing
+// entry that point at the same file
+function withoutHash(url) {
+  try {
+    const parsed = new URL(url, location.href);
+    parsed.hash = "";
+    return parsed.href;
+  } catch {
+    return url;
+  }
+}
+// @end-shared withoutHash
+
 // @shared mediaExcludesViewport
 // True when the media query of a hint does not match this viewport, or cannot be parsed: a
 // preload for another viewport is conditional, not unused

@@ -52,6 +52,57 @@ describe("Image-Element-Audit, LCP image", () => {
     expect(r.issues.filter((i) => i.code !== "lcp-not-img").every((i) => typeof i.target === "string")).toBe(true);
   }, 60000);
 
+  const codes = (r) => r.issues.map((i) => i.code);
+
+  it("tells a preload of another URL, which downloads a second file, from no preload", async () => {
+    const r = await runOn("/lcp-preload-mismatch");
+    const mismatch = r.issues.filter((i) => i.code === "lcp-preload-mismatch");
+    expect(mismatch).toEqual([expect.objectContaining({ severity: "warning", target: `${servers.base}/hero.png` })]);
+    expect(mismatch[0].message).toContain("/hero.png?preloaded");
+    expect(codes(r)).not.toContain("lcp-not-preloaded");
+    expect(r.details.lcpCandidate.preloaded).toBe(false);
+    expect(r.details.lcpCandidate.preloadMismatch).toBe(`${servers.base}/hero.png?preloaded`);
+  }, 60000);
+
+  it.each([
+    ["a preload of the same URL", "/lcp-preload-match"],
+    ["a preload with imagesrcset and no href that includes the file of the image", "/lcp-preload-srcset"],
+  ])("finds %s", async (_, path) => {
+    const r = await runOn(path);
+    expect(codes(r)).not.toContain("lcp-preload-mismatch");
+    expect(codes(r)).not.toContain("lcp-not-preloaded");
+    expect(r.details.lcpCandidate.preloaded).toBe(true);
+    expect(r.details.lcpCandidate.preloadMismatch).toBeNull();
+  }, 60000);
+
+  it.each([
+    ["another element uses", "/lcp-preload-other-image"],
+    ["the browser skips by its type", "/lcp-preload-unsupported-type"],
+  ])("does not call a preload that %s a mismatch", async (_, path) => {
+    const r = await runOn(path);
+    expect(codes(r)).not.toContain("lcp-preload-mismatch");
+    expect(codes(r)).toContain("lcp-not-preloaded");
+    expect(r.details.lcpCandidate.preloadMismatch).toBeNull();
+  }, 60000);
+
+  it("rates a missing preload as info when the image is in the HTML, where the browser finds it early", async () => {
+    const r = await runOn("/lcp-image");
+    expect(r.issues.filter((i) => i.code === "lcp-not-preloaded")).toEqual([expect.objectContaining({ severity: "info" })]);
+  }, 60000);
+
+  it("rates a missing preload as a warning when the image is requested after the HTML is parsed", async () => {
+    const r = await runOn("/lcp-late");
+    expect(r.items.find((i) => i.isLCP)?.url).toBe(`${servers.base}/hero.png?late`);
+    expect(r.issues.filter((i) => i.code === "lcp-not-preloaded")).toEqual([expect.objectContaining({ severity: "warning" })]);
+  }, 60000);
+
+  it("notes a preload whose imagesizes differs from the sizes of the image", async () => {
+    const r = await runOn("/lcp-preload-sizes");
+    expect(r.issues.filter((i) => i.code === "lcp-preload-sizes-mismatch")).toEqual([expect.objectContaining({ severity: "info" })]);
+    const same = await runOn("/lcp-preload-srcset");
+    expect(codes(same)).not.toContain("lcp-preload-sizes-mismatch");
+  }, 60000);
+
   it("names no LCP image when the LCP element is a CSS background", async () => {
     const r = await runOn("/lcp-background");
     expect(r.details.lcpCandidate).toBeNull();

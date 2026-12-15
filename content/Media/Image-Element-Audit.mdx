@@ -30,6 +30,8 @@ Audits all `<img>` elements on the page against image performance best practices
 | Missing `width` / `height` attributes                   | All images (CLS risk)             |
 | No modern format detected (WebP / AVIF / JXL)           | All images not inside `<picture>` |
 | LCP image without `<link rel="preload" as="image">`     | The LCP `<img>`                   |
+| Image preload of another file than the LCP image shows | The LCP `<img>`                   |
+| LCP preload `imagesizes` different from `sizes`        | The LCP `<img>`                   |
 
 Every image on a page falls into one of three roles, each with its own optimal configuration:
 
@@ -41,7 +43,7 @@ Every image on a page falls into one of three roles, each with its own optimal c
 ```
 
 <Callout type="info">
-A `<link rel="preload">` in the `<head>` allows the browser to discover and start fetching the LCP image before the parser reaches the `<img>` tag, which is especially important when the image is inside a `<picture>`, a CSS background, or injected by JavaScript. Pair it with `fetchpriority="high"` to boost it above other preloaded resources.
+A `<link rel="preload">` in the `<head>` lets the browser fetch the LCP image before it finds the image itself. That matters when it finds the image late, as one injected by JavaScript: an `<img>` in the HTML, also inside a `<picture>`, is found by the preload scanner while the HTML is parsed, so `fetchpriority="high"` on it matters more. A preload has to download the file the image shows: one of another file, such as the AVIF of a `<picture>` that loads JPEG XL, is a second download that delays the image. Pair the preload with `fetchpriority="high"` to boost it above other preloaded resources.
 </Callout>
 
 **Above-the-fold image**, visible on load but not the LCP element:
@@ -108,7 +110,7 @@ The snippet takes the LCP candidate from the Largest Contentful Paint entry the 
 | `decoding`      | `sync` is recommended for LCP; `async` or `auto` adds decoding latency                |
 | `loading`       | `lazy` on the LCP image delays loading and harms the LCP score                        |
 | `format`        | Detected from `currentSrc`, reflects what the browser actually loaded                |
-| `preload`       | ✅ `found (fetchpriority=high)` · ⚠️ `found (no fetchpriority=high)` · ⚠️ `not found` |
+| `preload`       | ✅ `found (fetchpriority=high)` · ⚠️ `found (no fetchpriority=high)` · ⚠️ `another file is preloaded` · ⚠️ `not found` |
 | `dimensions`    | Rendered size in pixels                                                               |
 
 #### All images table
@@ -141,7 +143,9 @@ The snippet takes the LCP candidate from the Largest Contentful Paint entry the 
 | Off-viewport: no `loading="lazy"`                   | ⚠️ Warning | Image loads eagerly, consuming bandwidth before it is needed                     |
 | Missing `width`/`height`                            | ⚠️ Warning | No reserved space causes layout shift when the image loads (CLS)                 |
 | No modern format detected                           | ℹ️ Info    | Serving JPEG/PNG when WebP or AVIF would reduce file size by 25–50%              |
-| LCP image: no `<link rel="preload">`                | ⚠️ Warning | Browser discovers the LCP image late, a preload allows an earlier fetch         |
+| LCP image: no `<link rel="preload">`                | ℹ️ Info or ⚠️ Warning | Info when the image is in the HTML, where the browser finds it while parsing; a warning when it is requested after the HTML is parsed, as an image JavaScript inserts |
+| LCP image: a preload of another file                | ⚠️ Warning | The preload downloads a file no element shows, and the image downloads its own: two downloads |
+| LCP image preload: `imagesizes` differs from `sizes` | ℹ️ Info    | On some viewports the preload and the image pick different candidates of the `srcset`, and the image downloads twice |
 | LCP image preload: no `fetchpriority="high"`        | ℹ️ Info    | Preload without a priority hint may be deprioritised relative to other resources |
 
 #### Format detection

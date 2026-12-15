@@ -9,6 +9,9 @@
       return url;
     }
   }
+  function isOwnRequest(entry) {
+    return entry.name.endsWith("#webperf-snippets");
+  }
   function isInViewport(el) {
     const rect = el.getBoundingClientRect();
     return rect.top < window.innerHeight && rect.bottom > 0 && rect.left < window.innerWidth && rect.right > 0 && rect.width > 0 && rect.height > 0;
@@ -115,22 +118,142 @@
     if (!url) return "";
     return url.split("/").pop()?.split("?")[0]?.slice(0, 40) || url.slice(-40);
   }
-  function normalizeUrl(url) {
+  function withoutHash(url) {
     try {
-      return new URL(url, location.origin).href;
+      const parsed = new URL(url, location.href);
+      parsed.hash = "";
+      return parsed.href;
     } catch {
       return url;
     }
   }
+  function mediaExcludesViewport(media) {
+    if (!media) return false;
+    try {
+      return !window.matchMedia(media).matches;
+    } catch {
+      return true;
+    }
+  }
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) url = url.replace(/,+$/, ""); else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++; else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({
+        url: url,
+        descriptor: descriptor
+      });
+    }
+    return candidates;
+  }
+  function imagePreloadUse(maxElements = 5000) {
+    const key = url => {
+      try {
+        const parsed = new URL(url, document.baseURI);
+        return parsed.origin + parsed.pathname + parsed.search;
+      } catch {
+        return null;
+      }
+    };
+    const collect = (urls, url) => {
+      const k = url ? key(url) : null;
+      if (k) urls.add(k);
+    };
+    let elementUrls = null;
+    let styleUrls = null;
+    let stylesComplete = true;
+    const readElements = () => {
+      const urls = new Set;
+      document.querySelectorAll("img").forEach(img => {
+        if (img.complete && img.currentSrc) return collect(urls, img.currentSrc);
+        collect(urls, img.getAttribute("src"));
+        parseSrcset(img.getAttribute("srcset")).forEach(c => collect(urls, c.url));
+        if (img.parentElement?.tagName === "PICTURE") img.parentElement.querySelectorAll("source").forEach(source => parseSrcset(source.getAttribute("srcset")).forEach(c => collect(urls, c.url)));
+      });
+      document.querySelectorAll("video[poster]").forEach(video => collect(urls, video.getAttribute("poster")));
+      document.querySelectorAll('input[type="image"][src]').forEach(input => collect(urls, input.getAttribute("src")));
+      document.querySelectorAll("image").forEach(image => collect(urls, image.getAttribute("href") || image.getAttribute("xlink:href")));
+      return urls;
+    };
+    const readStyles = () => {
+      const urls = new Set;
+      const elements = document.querySelectorAll("*");
+      stylesComplete = elements.length <= maxElements;
+      const properties = [ "background-image", "mask-image", "border-image-source", "list-style-image", "content" ];
+      for (let i = 0; i < Math.min(elements.length, maxElements); i++) for (const pseudo of [ null, "::before", "::after" ]) {
+        const style = getComputedStyle(elements[i], pseudo);
+        for (const property of properties) {
+          const value = style.getPropertyValue(property);
+          if (!value.includes("url(")) continue;
+          for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) collect(urls, match[2]);
+        }
+      }
+      return urls;
+    };
+    return (href, imagesrcset) => {
+      const wanted = [ href, ...parseSrcset(imagesrcset).map(c => c.url) ].filter(Boolean).map(key).filter(Boolean);
+      if (wanted.length === 0) return null;
+      elementUrls ||= readElements();
+      if (wanted.some(url => elementUrls.has(url))) return true;
+      styleUrls ||= readStyles();
+      if (wanted.some(url => styleUrls.has(url))) return true;
+      return stylesComplete ? false : null;
+    };
+  }
+  const preloadUrls = link => [ link.getAttribute("href"), ...parseSrcset(link.getAttribute("imagesrcset")).map(c => c.url) ].filter(Boolean).map(withoutHash);
   function findPreloadForLcp(img, preloads) {
-    const src = normalizeUrl(img.currentSrc || img.src || "");
-    return preloads.find(link => {
-      const href = link.getAttribute("href");
-      const imagesrcset = link.getAttribute("imagesrcset") || "";
-      if (href && normalizeUrl(href) === src) return true;
-      if (imagesrcset) return imagesrcset.split(",").map(s => normalizeUrl(s.trim().split(/\s+/)[0])).includes(src);
-      return false;
-    }) ?? null;
+    const src = withoutHash(img.currentSrc || img.src || "");
+    const match = preloads.find(link => preloadUrls(link).includes(src)) ?? null;
+    if (match) return {
+      match: match,
+      mismatchUrl: null
+    };
+    const downloaded = new Set(performance.getEntriesByType("resource").filter(e => !isOwnRequest(e)).map(e => withoutHash(e.name)));
+    const used = imagePreloadUse();
+    for (const link of preloads) {
+      if (mediaExcludesViewport(link.getAttribute("media"))) continue;
+      const url = preloadUrls(link).find(u => downloaded.has(u));
+      if (url && used(link.getAttribute("href"), link.getAttribute("imagesrcset")) === false) return {
+        match: null,
+        mismatchUrl: url
+      };
+    }
+    return {
+      match: null,
+      mismatchUrl: null
+    };
+  }
+  function sizesOfImage(img) {
+    const src = withoutHash(img.currentSrc || "");
+    if (img.parentElement?.tagName === "PICTURE") {
+      const source = Array.from(img.parentElement.querySelectorAll("source")).find(s => parseSrcset(s.getAttribute("srcset")).some(c => withoutHash(c.url) === src));
+      if (source) return source.getAttribute("sizes");
+    }
+    return img.getAttribute("sizes");
+  }
+  const sameSizes = (a, b) => (a || "").trim().replace(/\s+/g, " ").toLowerCase() === (b || "").trim().replace(/\s+/g, " ").toLowerCase();
+  function requestedAfterParsing(img) {
+    const navigation = performance.getEntriesByType("navigation")[0];
+    const src = withoutHash(img.currentSrc || img.src || "");
+    const entry = performance.getEntriesByType("resource").find(e => !isOwnRequest(e) && withoutHash(e.name) === src);
+    if (!navigation || !entry) return null;
+    return entry.startTime > navigation.domInteractive;
   }
   const images = Array.from(document.querySelectorAll("img"));
   if (images.length === 0) {
@@ -188,6 +311,7 @@
     const hasDimensions = img.hasAttribute("width") && img.hasAttribute("height");
     const issues = [];
     let lcpPreload = null;
+    let lcpPreloadMismatch = null;
     if (isLcp) {
       if (fetchpriority !== "high") issues.push({
         code: "lcp-no-fetchpriority",
@@ -204,16 +328,33 @@
         s: "warning",
         msg: 'Consider decoding="sync" for the LCP image'
       });
-      lcpPreload = findPreloadForLcp(img, imagePreloads);
-      if (!lcpPreload) issues.push({
+      const preload = findPreloadForLcp(img, imagePreloads);
+      lcpPreload = preload.match;
+      lcpPreloadMismatch = preload.mismatchUrl;
+      if (lcpPreloadMismatch) issues.push({
+        code: "lcp-preload-mismatch",
+        s: "warning",
+        msg: `The preload downloads ${lcpPreloadMismatch}, which no element shows, and the LCP image loads another file: two downloads. Preload the file the image shows (the source a <picture> picks), or remove the preload`
+      }); else if (!lcpPreload) issues.push(requestedAfterParsing(img) ? {
         code: "lcp-not-preloaded",
         s: "warning",
-        msg: 'LCP image has no <link rel="preload" as="image">'
-      }); else if (lcpPreload.getAttribute("fetchpriority") !== "high") issues.push({
-        code: "lcp-preload-no-fetchpriority",
+        msg: 'LCP image has no <link rel="preload" as="image">, and the browser requested it after parsing the HTML, as an image JavaScript inserts'
+      } : {
+        code: "lcp-not-preloaded",
         s: "info",
-        msg: 'LCP image preload is missing fetchpriority="high"'
-      });
+        msg: 'LCP image has no <link rel="preload" as="image">; it is requested while the HTML is parsed, so fetchpriority="high" matters more than a preload'
+      }); else {
+        if (lcpPreload.getAttribute("fetchpriority") !== "high") issues.push({
+          code: "lcp-preload-no-fetchpriority",
+          s: "info",
+          msg: 'LCP image preload is missing fetchpriority="high"'
+        });
+        if (lcpPreload.hasAttribute("imagesrcset") && !sameSizes(lcpPreload.getAttribute("imagesizes"), sizesOfImage(img))) issues.push({
+          code: "lcp-preload-sizes-mismatch",
+          s: "info",
+          msg: `The imagesizes of the preload ("${lcpPreload.getAttribute("imagesizes") || ""}") differs from the sizes of the image ("${sizesOfImage(img) || ""}"): on some viewports they pick different files, and the image downloads twice`
+        });
+      }
     } else if (inViewport) {
       if (loading === "lazy") issues.push({
         code: "lazy-in-viewport",
@@ -263,6 +404,7 @@
       inPicture: inPicture,
       dimensions: `${Math.round(rect.width)}×${Math.round(rect.height)}`,
       lcpPreload: lcpPreload,
+      lcpPreloadMismatch: lcpPreloadMismatch,
       issues: issues
     };
   });
@@ -277,7 +419,7 @@
   if (lcpCandidate) {
     const lcp = audited.find(r => r.isLcp);
     lcp.fetchpriority;
-    lcp.lcpPreload && lcp.lcpPreload.getAttribute("fetchpriority");
+    lcp.lcpPreload ? lcp.lcpPreload.getAttribute("fetchpriority") : lcp.lcpPreloadMismatch && lcp.lcpPreloadMismatch;
     if (lcp.lcpPreload) void 0;
   }
   if (withIssues.length > 0) {
@@ -314,7 +456,8 @@
         format: lcpData.format,
         fetchpriority: lcpData.fetchpriority,
         loading: lcpData.loading,
-        preloaded: !!lcpData.lcpPreload
+        preloaded: !!lcpData.lcpPreload,
+        preloadMismatch: lcpData.lcpPreloadMismatch
       } : null
     },
     items: rankedImages.slice(0, MAX_ITEMS).map(r => ({
