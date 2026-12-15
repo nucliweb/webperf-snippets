@@ -88,6 +88,20 @@ const PAGES = {
     <img class="w-[200px] logo" src="/img/800.png?d" style="width:200px;height:150px">
   `),
 };
+// One oversized image per cause, in a 200px box on a 1000px viewport
+PAGES["/cause-no-srcset"] = page('<img id="c" src="/img/1600.png?ns" style="width:200px;height:150px">');
+// No sizes: the browser picks for 100vw, 1000px
+PAGES["/cause-no-sizes"] = page('<img id="c" srcset="/img/400.png?ws 400w, /img/1600.png?ws 1600w" style="width:200px;height:150px">');
+// sizes declares 800px for a 200px image
+PAGES["/cause-sizes"] = page('<img id="c" srcset="/img/400.png?s 400w, /img/1600.png?s 1600w" sizes="800px" style="width:200px;height:150px">');
+// sizes is right, but the smallest file is 800px for 200px
+PAGES["/cause-no-smaller"] = page('<img id="c" srcset="/img/1600.png?sm 1600w, /img/800.png?sm 800w" sizes="200px" style="width:200px;height:150px">');
+// The 1600px file is declared as 400w, so the browser takes it for a 400px slot
+PAGES["/width-mismatch"] = page('<img id="c" srcset="/img/1600.png?wm 400w, /img/100.png?wm 100w" sizes="200px" style="width:200px;height:150px">');
+// The same causes inside a <picture>: the <source> that gave the file is the one judged
+PAGES["/cause-picture"] = page(
+  '<picture><source type="image/png" srcset="/img/400.png?p 400w, /img/1600.png?p 1600w"><img id="c" src="/img/200.png?p" sizes="200px" style="width:200px;height:150px"></picture>'
+);
 // An SVG of the site served without the .svg extension, as an image service does
 PAGES["/svg-by-type"] = page(`
     <img id="vector" src="/img/logo?format=svg" style="width:30px;height:30px">
@@ -315,6 +329,49 @@ describe("Oversized-Images", () => {
       expect(r.items).toEqual([]);
       expect(r.details.wastedBytes).toBe(0);
     }
+  }, 60000);
+
+  it.each([
+    ["/cause-no-srcset", "no-srcset", null, /one file for every size/i],
+    ["/cause-no-sizes", "srcset-without-sizes", 1000, /no sizes, so the browser assumes 100vw \(1000px\) for an image that renders at 200px/],
+    ["/cause-sizes", "sizes-too-large", 800, /sizes declares 800px, the image renders at 200px/],
+    ["/cause-no-smaller", "no-smaller-candidate", 200, /no file between the 200px needed and the 800w picked/],
+    ["/cause-picture", "srcset-without-sizes", 1000, /no sizes/],
+  ])("%s gives the cause %s", async (path, cause, declaredWidth, message) => {
+    const r = await run(path);
+    const item = byId(r, "#c");
+    expect(item.verdict).toBe("oversized");
+    expect(item.cause).toBe(cause);
+    expect(item.declaredWidth).toBe(declaredWidth);
+    const issue = r.issues.find((i) => i.code === "oversized");
+    expect(issue.message).toMatch(message);
+  }, 60000);
+
+  it("reads the width sizes declares at 2x too, where the browser picks for twice the pixels", async () => {
+    const r = await run("/cause-no-sizes", { dpr: 2 });
+    const item = byId(r, "#c");
+    expect(item.cause).toBe("srcset-without-sizes");
+    expect(item.declaredWidth).toBe(1000);
+  }, 60000);
+
+  it("reports a w descriptor that is not the width of its file, and names no cause from it", async () => {
+    const r = await run("/width-mismatch");
+    expect(r.picked.c).toContain("/img/1600.png");
+    expect(r.issues.filter((i) => i.code === "srcset-width-mismatch")).toEqual([
+      expect.objectContaining({ severity: "warning", target: expect.stringContaining("/img/1600.png?wm") }),
+    ]);
+    expect(r.issues.find((i) => i.code === "srcset-width-mismatch").message).toMatch(/400w.*1600px/);
+    const item = byId(r, "#c");
+    expect(item.cause).toBeNull();
+    expect(item.declaredWidth).toBeNull();
+  }, 60000);
+
+  it("gives no cause to an undersized image, and every item has the fields", async () => {
+    const r = await run("/mixed");
+    const blurry = byId(r, "#blurry");
+    expect(blurry.cause).toBeNull();
+    expect(blurry.declaredWidth).toBeNull();
+    expect(r.items.every((i) => "cause" in i && "declaredWidth" in i)).toBe(true);
   }, 60000);
 
   it("has no issue with a spaced em-dash", async () => {

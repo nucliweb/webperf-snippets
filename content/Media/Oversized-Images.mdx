@@ -22,6 +22,8 @@ Compares the pixels of each downloaded image file with the pixels the page draws
 | Wasted pixels and estimated wasted bytes               | Oversized images               |
 | The file chosen through `srcset` and `sizes`           | `currentSrc` of each image     |
 | `object-fit` scaling (`cover`, `contain`, `none`, ...) | Images with a fixed-size box   |
+| Why the browser picked a large file                    | Oversized images               |
+| A `w` descriptor that is not the width of its file     | The file each image picked     |
 
 ### Snippet
 
@@ -53,9 +55,19 @@ An SVG is known by its `.svg` extension or a `data:image/svg` URL, and an SVG of
 
 #### Fixing an oversized image
 
-- Serve several widths with `srcset` and describe the slot with an accurate `sizes` attribute; a wrong `sizes` (for example `100vw` for a small thumbnail) makes the browser choose a large file.
-- Resize at build time or with an image CDN instead of scaling in CSS.
-- For an undersized image, serve a file with at least the needed pixels, and add a `2x` candidate for high-density screens.
+Each oversized image has a `cause`, read from the `srcset` that gave it its file, and its issue says it with the numbers. `declaredWidth` is the width the browser resolved from `sizes`: with `w` descriptors, `naturalWidth` is that width, as long as each descriptor is the width of its file.
+
+| `cause` | What happens | Fix |
+|---|---|---|
+| `no-srcset` | One file for every size | Serve several widths with `srcset` and a `sizes`, or resize at build time or with an image CDN |
+| `srcset-without-sizes` | `w` descriptors without `sizes`: the browser picks for `100vw` | Add a `sizes` that describes the slot |
+| `sizes-too-large` | `sizes` declares at least 1.5 times the width the image renders at, as `100vw` for a thumbnail | Make `sizes` match the layout |
+| `no-smaller-candidate` | `sizes` is right, but no file of the `srcset` lies between the pixels needed and the file picked | Add a smaller width to the `srcset` |
+| `null` | The snippet cannot tell, as with `x` descriptors or a browser that reused a larger file from its cache | Compare the `srcset` with the slot |
+
+A `w` descriptor that is not the width of its file, such as a 1600px file declared as `400w`, gets `srcset-width-mismatch`: the browser picks that file for slots of the declared width, and the cause of the image cannot be told. [Image element audit](/Media/Image-Element-Audit#srcset-and-sizes) reports the markup errors of `srcset` and `sizes` that lead here.
+
+For an undersized image, serve a file with at least the needed pixels, and add a `2x` candidate for high-density screens.
 
 The result depends on the viewport and on `devicePixelRatio`. Run it in the device mode you care about.
 
