@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="devtools.css">
+<title>404 · Page not found · Long task hunter</title>
+<style>
+.hud { display: flex; align-items: stretch; gap: 0; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
+.hud > div { padding: 8px 16px; border-right: 1px solid var(--border-soft); min-width: 120px; }
+.hud .l { color: var(--dim); font-size: 11px; }
+.hud .v { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.hud .v small { font-size: 12px; color: var(--dim); font-weight: 400; }
+.hud .title { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.hud .title b { font-size: 13px; font-weight: 600; }
+.hud .title span { color: var(--dim); }
+.stage { position: relative; flex: 1; min-height: 300px; border-bottom: 1px solid var(--border); }
+.stage canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #1f1f1fcc; }
+.overlay[hidden] { display: none; }
+.card {
+  width: min(560px, calc(100% - 32px)); background: #2d2d2d; border: 1px solid var(--border); border-radius: 10px;
+  padding: 18px 20px; box-shadow: 0 10px 30px #000a;
+}
+.card .k { font: 600 11px var(--mono); color: var(--poor); letter-spacing: .04em; }
+.card h2 { margin: 4px 0 8px; font-size: 20px; font-weight: 600; }
+.card p { margin: 0 0 10px; color: var(--dim); font-size: 13px; }
+.card p b { color: var(--text); font-weight: 500; }
+.card .big { font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 2px 0 4px; }
+.card .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.btn { background: var(--accent); color: #1d1d1d; border: 0; border-radius: 6px; padding: 7px 16px; font-weight: 600; cursor: pointer; }
+.btn.sec { background: none; color: var(--accent); border: 1px solid var(--border); }
+.card .keys { color: var(--dim); font-size: 12px; }
+.drawer { flex: none; height: 200px; overflow: auto; background: var(--panel); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.drawer section { padding: 12px 16px; border-right: 1px solid var(--border-soft); }
+.drawer h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--dim); }
+.pbar { display: flex; height: 10px; border-radius: 2px; overflow: hidden; margin: 6px 0 10px; max-width: 460px; background: #ffffff10; }
+.pbar i:nth-child(1) { background: #8f9399; }
+.pbar i:nth-child(2) { background: #f0c24b; }
+.pbar i:nth-child(3) { background: #a384e6; }
+.plist { display: grid; grid-template-columns: 12px auto auto 1fr; gap: 3px 10px; font-variant-numeric: tabular-nums; max-width: 460px; }
+.plist .sw { width: 10px; height: 10px; border-radius: 2px; margin-top: 3px; }
+.plist .v { text-align: right; }
+.plist .why { color: var(--dim); }
+.tips { margin: 0; padding-left: 18px; color: var(--dim); }
+.tips li { margin-bottom: 5px; }
+.tips b { color: var(--text); font-weight: 500; }
+@media (max-width: 760px) { .drawer { grid-template-columns: 1fr; } .hud .title { display: none; } }
+</style>
+</head>
+<body>
+<div class="dt">
+<div data-devtools="tabs"></div>
+<div data-devtools="toolbar"></div>
+<div class="dt-body">
+  <div class="hud" aria-live="off">
+    <div class="title"><b>Long task hunter</b><span>Keep the page responsive. The page does not exist, so it should be easy.</span></div>
+    <div><div class="l">INP</div><div class="v" id="hInp">&ndash;</div></div>
+    <div><div class="l">Interactions</div><div class="v" id="hInt">0</div></div>
+    <div><div class="l">Tasks split</div><div class="v" id="hSplit">0</div></div>
+    <div><div class="l">Time left</div><div class="v" id="hTime">45 <small>s</small></div></div>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Main thread timeline. Click a long task to split it." role="img"></canvas>
+    <div class="overlay" id="overlay">
+      <div class="card" id="card" role="dialog" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="drawer">
+    <section aria-live="polite">
+      <h3>Last interaction</h3>
+      <div id="last"><p style="color:var(--dim);margin:0">No interactions yet.</p></div>
+    </section>
+    <section>
+      <h3>How it works</h3>
+      <ul class="tips">
+        <li>Inputs arrive at the <b>now</b> line. If a task is running, the input waits until it ends: that is <b>input delay</b>.</li>
+        <li>Tasks over 50 ms are <b>long tasks</b> (red corner and stripes). Click one before it starts, or press <kbd>Y</kbd>, to split it with <b>scheduler.yield()</b>. Each yield costs a few ms, but lets inputs in between.</li>
+        <li>The dashed line of each upcoming input shows the task it will land on. Split those first.</li>
+        <li><b>INP</b> is close to the slowest interaction: one bad one is enough. <kbd>Space</kbd> pauses.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+<div data-devtools="status"></div>
+</div>
+<script src="devtools.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const cv = $("cv");
+  const ctx = cv.getContext("2d");
+  const DURATION = 45000;
+  const YIELD = 3;
+  const NAMES = ["findPage", "hydrate", "readSitemap", "trackError", "JSON.parse", "renderNotFound", "retryFetch", "loadSuggestions", "matchRoute", "polyfill", "checkTypo", "sortByRelevance"];
+  const TYPES = ["click", "keydown", "tap"];
+  const JS = ["#e8c15e", "#e6a970", "#c9d46b", "#86c8a5", "#8fb8e8", "#d49ad4", "#e39191", "#a7d17a"];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const rate = (v) => (v <= 200 ? "good" : v <= 500 ? "ni" : "poor");
+  const COLOR = { good: "#0cce6b", ni: "#ffa400", poor: "#ff4e42" };
+  const WORDS = { good: "Good", ni: "Needs improvement", poor: "Poor" };
+
+  let W = 0, H = 0;
+  let G;
+
+  function reset() {
+    G = { running: false, paused: false, over: false, now: 0, last: 0, viewMs: 3000, tasks: [], inputs: [], taskCursor: 400, inputCursor: 900, splits: 0, floats: [], done: [] };
+    spawn();
+  }
+
+  // ---- World -------------------------------------------------------------
+  const difficulty = () => Math.min(1, G.now / DURATION);
+  function spawn() {
+    const horizon = G.now + G.viewMs + 400;
+    while (G.taskCursor < horizon) {
+      const dif = difficulty();
+      const long = Math.random() < 0.35 + dif * 0.25;
+      const s = G.taskCursor + rnd(40, 320) * (1 - dif * 0.4);
+      const d = long ? rnd(90, 220 + dif * 260) : rnd(8, 42);
+      G.tasks.push({ s, d, segs: [{ s, d }], name: pick(NAMES), color: pick(JS), split: false });
+      G.taskCursor = s + d;
+    }
+    while (G.inputCursor < horizon) {
+      const t = G.inputCursor + rnd(650, 1500) * (1 - difficulty() * 0.3);
+      G.inputs.push({ t, type: pick(TYPES), done: false, row: G.inputs.length % 2 });
+      G.inputCursor = t;
+    }
+  }
+  const end = (task) => task.segs[task.segs.length - 1].s + task.segs[task.segs.length - 1].d;
+  const isLong = (task) => !task.split && task.d > 50;
+
+  function split(task, label) {
+    const n = Math.ceil(task.d / 40);
+    const chunk = task.d / n;
+    task.segs = Array.from({ length: n }, (_, i) => ({ s: task.s + i * (chunk + YIELD), d: chunk }));
+    task.split = true;
+    const extra = (n - 1) * YIELD;
+    for (const t of G.tasks) if (t.s > task.s) { t.s += extra; t.segs.forEach((g) => (g.s += extra)); }
+    G.taskCursor += extra;
+    G.splits++;
+    float(task.s + task.d / 2, `${label || ""}scheduler.yield() × ${n - 1}`, "#7cacf8");
+  }
+
+  function busyAt(t) {
+    for (const task of G.tasks) for (const g of task.segs) if (t >= g.s && t < g.s + g.d) return { task, seg: g };
+    return null;
+  }
+
+  function resolve(inp) {
+    const hit = busyAt(inp.t);
+    inp.delay = hit ? hit.seg.s + hit.seg.d - inp.t : rnd(1, 4);
+    inp.proc = rnd(12, 40);
+    inp.pres = rnd(8, 18);
+    inp.dur = inp.delay + inp.proc + inp.pres;
+    inp.blocker = hit && hit.task;
+    inp.done = true;
+    G.done.push(inp);
+    showLast(inp);
+  }
+
+  function inp() {
+    const all = G.done.map((i) => i.dur).sort((a, b) => b - a);
+    if (!all.length) return null;
+    return all[Math.min(all.length - 1, Math.floor(all.length / 50))];
+  }
+
+  function float(t, text, color) { G.floats.push({ t, text, color, born: performance.now() }); }
+
+  // ---- Loop --------------------------------------------------------------
+  function frame(ts) {
+    if (G.running && !G.paused) {
+      const dt = Math.min(50, ts - (G.last || ts));
+      G.now += dt;
+      G.viewMs = 3000 - difficulty() * 600;
+      spawn();
+      for (const i of G.inputs) if (!i.done && i.t <= G.now) resolve(i);
+      if (G.now >= DURATION) finish();
+    }
+    G.last = ts;
+    draw();
+    hud();
+    requestAnimationFrame(frame);
+  }
+
+  // ---- Drawing -----------------------------------------------------------
+  const L = { ruler: 22, ihead: 22, ilane: 96, mhead: 22, mlane: 74 };
+  const Y = {};
+  function layout() {
+    const avail = Math.max(170, H - L.ruler - L.ihead - L.mhead);
+    L.ilane = Math.round(avail * 0.5); L.mlane = avail - L.ilane;
+    Y.ihead = L.ruler; Y.ilane = Y.ihead + L.ihead; Y.mhead = Y.ilane + L.ilane; Y.mlane = Y.mhead + L.mhead;
+    Y.task = Y.mlane + Math.round(L.mlane / 2) - 26; // Task row, function row 26 px below
+  }
+  let hatch;
+  function makeHatch() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 8;
+    const x = c.getContext("2d");
+    x.strokeStyle = "#e8453c"; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(-2, 10); x.lineTo(10, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.moveTo(-2, 2); x.lineTo(2, -2); x.stroke();
+    hatch = ctx.createPattern(c, "repeat");
+  }
+
+  function resize() {
+    const r = cv.getBoundingClientRect();
+    const dpr = devicePixelRatio || 1;
+    W = r.width; H = r.height;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    makeHatch();
+    layout();
+  }
+
+  const nowX = () => W * 0.22;
+  const ppm = () => W / G.viewMs;
+  const X = (t) => nowX() + (t - G.now) * ppm();
+  const T = (x) => G.now + (x - nowX()) / ppm();
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = "11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.textBaseline = "middle";
+    const t0 = T(0), t1 = T(W);
+
+    // Past region
+    ctx.fillStyle = "#00000040";
+    ctx.fillRect(0, L.ruler, nowX(), H);
+
+    // Grid and ruler
+    ctx.fillStyle = "#a8a8a8";
+    for (let t = Math.ceil(t0 / 250) * 250; t < t1; t += 250) {
+      const x = X(t);
+      ctx.fillStyle = "#ffffff10";
+      ctx.fillRect(x, L.ruler, 1, H);
+      if (t % 1000 === 0 && t >= 0) { ctx.fillStyle = "#a8a8a8"; ctx.fillText((t / 1000).toFixed(0) + " s", x + 3, 11); }
+    }
+    ctx.fillStyle = "#474747"; ctx.fillRect(0, L.ruler - 1, W, 1);
+
+    // Track headers
+    for (const [y, label] of [[Y.ihead, "Interactions"], [Y.mhead, "Main — webperf-snippets.net" + window.__path]]) {
+      ctx.fillStyle = "#2b2b2bdd"; ctx.fillRect(0, y, W, L.ihead);
+      ctx.fillStyle = "#3a3a3a"; ctx.fillRect(0, y, W, 1);
+      ctx.fillStyle = "#a8a8a8"; ctx.fillText("▼", 8, y + 11);
+      ctx.fillStyle = "#e3e3e3"; ctx.fillText(label, 22, y + 11);
+    }
+
+    // Tasks
+    for (const task of G.tasks) {
+      if (end(task) < t0 || task.s > t1) continue;
+      const long = isLong(task);
+      for (const g of task.segs) {
+        const x = X(g.s), w = Math.max(1.5, g.d * ppm());
+        ctx.fillStyle = "#8f9399";
+        ctx.fillRect(x, Y.task, w, 24);
+        ctx.fillStyle = task.color;
+        ctx.fillRect(x, Y.task + 26, w, 24);
+        if (w > 34) {
+          ctx.save(); ctx.beginPath(); ctx.rect(x, Y.task, w - 3, 52); ctx.clip();
+          ctx.fillStyle = "#1d1d1d";
+          ctx.fillText("Task", x + 4, Y.task + 12);
+          ctx.fillText(task.name, x + 4, Y.task + 38);
+          ctx.restore();
+        }
+      }
+      if (long) {
+        const hx = X(task.s + 50), hw = (task.d - 50) * ppm();
+        ctx.fillStyle = hatch; ctx.fillRect(hx, Y.task, hw, 24);
+        const ex = X(end(task));
+        ctx.fillStyle = "#e8453c";
+        ctx.beginPath(); ctx.moveTo(ex - 9, Y.task); ctx.lineTo(ex, Y.task); ctx.lineTo(ex, Y.task + 9); ctx.fill();
+      }
+    }
+
+    // Interactions
+    for (const i of G.inputs) {
+      const x = X(i.t);
+      if (x < -300 || x > W + 10) continue;
+      const y = Y.ilane + Math.round(L.ilane * (i.row ? 0.64 : 0.3));
+      if (!i.done) {
+        ctx.setLineDash([3, 3]); ctx.strokeStyle = "#7cacf8aa"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x + 0.5, y + 8); ctx.lineTo(x + 0.5, Y.task + 50); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = "#7cacf8"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = "#a8a8a8"; ctx.fillText(i.type, x + 10, y);
+      } else {
+        const c = COLOR[rate(i.dur)];
+        const xs = X(i.t + i.delay), xe = X(i.t + i.delay + i.proc), xend = X(i.t + i.dur);
+        ctx.strokeStyle = c; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(xs, y); ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5);
+        ctx.moveTo(xe, y); ctx.lineTo(xend, y); ctx.moveTo(xend, y - 5); ctx.lineTo(xend, y + 5); ctx.stroke();
+        ctx.fillStyle = c; ctx.fillRect(xs, y - 8, Math.max(2, xe - xs), 16);
+        ctx.fillStyle = "#e3e3e3";
+        ctx.fillText(`${i.type} ${Math.round(i.dur)} ms`, xend + 6, y);
+        if (i.dur > 200) {
+          ctx.fillStyle = "#e8453c";
+          ctx.beginPath(); ctx.moveTo(xe - 7, y - 8); ctx.lineTo(xe, y - 8); ctx.lineTo(xe, y - 1); ctx.fill();
+        }
+      }
+    }
+
+    // Now line
+    ctx.fillStyle = "#7cacf8";
+    ctx.fillRect(nowX(), L.ruler, 1.5, H);
+    ctx.fillRect(nowX() - 18, 3, 38, 16);
+    ctx.fillStyle = "#1d1d1d"; ctx.fillText("now", nowX() - 10, 11);
+
+    // Floating labels
+    const pnow = performance.now();
+    G.floats = G.floats.filter((f) => pnow - f.born < 1100);
+    for (const f of G.floats) {
+      const k = (pnow - f.born) / 1100;
+      ctx.globalAlpha = 1 - k;
+      ctx.fillStyle = f.color;
+      ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+      const tw = ctx.measureText(f.text).width;
+      ctx.fillText(f.text, Math.min(W - tw - 6, Math.max(6, X(f.t) - tw / 2)), Y.task - 10 - k * 22);
+      ctx.globalAlpha = 1;
+      ctx.font = "11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    }
+  }
+
+  // ---- HUD and panels ----------------------------------------------------
+  function hud() {
+    const v = inp();
+    $("hInp").innerHTML = v == null ? "&ndash;" : `${Math.round(v)} <small>ms</small>`;
+    $("hInp").style.color = v == null ? "" : COLOR[rate(v)];
+    $("hInt").textContent = G.done.length;
+    $("hSplit").textContent = G.splits;
+    $("hTime").innerHTML = `${Math.max(0, Math.ceil((DURATION - G.now) / 1000))} <small>s</small>`;
+  }
+
+  function showLast(i) {
+    const tot = i.dur;
+    const r = rate(i.dur);
+    const why = i.blocker
+      ? (i.blocker.split ? `It landed on a piece of ${i.blocker.name}, already split: it only waited for that piece.` : `It landed on ${i.blocker.name}, a ${Math.round(i.blocker.d)} ms task, and waited for the rest of it.`)
+      : "The main thread was free when it arrived.";
+    $("last").innerHTML = `<div><b>${i.type}</b> &middot; <span style="color:${COLOR[r]}">${Math.round(tot)} ms, ${WORDS[r].toLowerCase()}</span></div>
+      <div class="pbar"><i style="width:${(i.delay / tot) * 100}%"></i><i style="width:${(i.proc / tot) * 100}%"></i><i style="width:${(i.pres / tot) * 100}%"></i></div>
+      <div class="plist">
+        <span class="sw" style="background:#8f9399"></span><span>Input delay</span><span class="v">${Math.round(i.delay)} ms</span><span class="why">${why}</span>
+        <span class="sw" style="background:#f0c24b"></span><span>Processing</span><span class="v">${Math.round(i.proc)} ms</span><span class="why">The event handler.</span>
+        <span class="sw" style="background:#a384e6"></span><span>Presentation</span><span class="v">${Math.round(i.pres)} ms</span><span class="why">Until the next frame is painted.</span>
+      </div>`;
+  }
+
+  // ---- States ------------------------------------------------------------
+  const card = $("card");
+  function intro() {
+    const best = Number(localStorage.getItem("lth-best")) || 0;
+    card.innerHTML = `<div class="k">404 &middot; PAGE NOT FOUND</div>
+      <h2>Long task hunter</h2>
+      <p>The page is gone, but its main thread is still busy. Inputs arrive at the <b>now</b> line; if a long task is running, they wait for it. That wait is <b>input delay</b>, and it goes straight into <b>INP</b>.</p>
+      <p>Click a long task (red corner) before it starts to split it with <b>scheduler.yield()</b>, or press <kbd>Y</kbd>. Keep INP under 200 ms for 45 seconds.</p>
+      <div class="row"><button class="btn" id="go">Start</button><span class="keys"><kbd>Space</kbd> start and pause &middot; <kbd>Y</kbd> split the next long task</span></div>
+      ${best ? `<p style="margin-top:10px">Your best INP: <b>${best} ms</b></p>` : ""}`;
+    $("go").addEventListener("click", start);
+    $("go").focus();
+  }
+  function start() {
+    reset();
+    G.running = true;
+    $("overlay").hidden = true;
+    cv.focus();
+  }
+  function pause(p) {
+    if (!G.running || G.over) return;
+    G.paused = p;
+    $("overlay").hidden = !p;
+    if (p) {
+      card.innerHTML = `<div class="k">PAUSED</div><h2>The main thread is idle</h2><p>Enjoy it: it is the only moment it will be.</p><div class="row"><button class="btn" id="go">Resume</button><span class="keys"><kbd>Space</kbd></span></div>`;
+      $("go").addEventListener("click", () => pause(false));
+    }
+  }
+  function finish() {
+    G.over = true; G.running = false;
+    const v = Math.round(inp() || 0);
+    const r = rate(v);
+    const best = Number(localStorage.getItem("lth-best")) || 0;
+    if (G.done.length && (!best || v < best)) localStorage.setItem("lth-best", v);
+    const n = { good: 0, ni: 0, poor: 0 };
+    G.done.forEach((i) => n[rate(i.dur)]++);
+    const msg = {
+      good: "The page does not exist, but it answers fast. That is more than many pages that do.",
+      ni: "Some inputs waited for long tasks. Look for interactions with a long left whisker: that is input delay.",
+      poor: "Most inputs waited. Split the tasks that an input will land on: the dashed lines show where.",
+    }[r];
+    card.innerHTML = `<div class="k">404 &middot; PAGE NOT FOUND &middot; RESULT</div>
+      <div class="big" style="color:${COLOR[r]}">INP ${v} ms</div>
+      <h2 style="margin-top:0">${WORDS[r]}</h2>
+      <p>${msg}</p>
+      <p>${G.done.length} interactions: <span class="good">${n.good} good</span>, <span class="ni">${n.ni} needing improvement</span>, <span class="poor">${n.poor} poor</span>. ${G.splits} long tasks split.${best && v < best ? " New best." : ""}</p>
+      <div class="row"><button class="btn" id="go">Play again</button><a class="btn sec" href="/" target="_top">Back to home</a></div>`;
+    $("overlay").hidden = false;
+    $("go").addEventListener("click", start);
+    $("go").focus();
+  }
+
+  // ---- Input -------------------------------------------------------------
+  cv.tabIndex = 0;
+  cv.addEventListener("click", (e) => {
+    if (!G.running || G.paused) return;
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (y < Y.task - 6 || y > Y.task + 56) return;
+    const t = T(x);
+    const task = G.tasks.find((k) => t >= k.s && t <= end(k));
+    if (!task) return;
+    if (task.split) float(t, "Already split", "#a8a8a8");
+    else if (task.d <= 50) float(t, "Under 50 ms: not a long task", "#a8a8a8");
+    else if (task.s <= G.now) float(t, "Too late: it is already running", "#ff4e42");
+    else split(task);
+  });
+  addEventListener("keydown", (e) => {
+    if (e.target.closest("button, a, input")) return;
+    if (e.key === " ") {
+      e.preventDefault();
+      if (!G.running && !G.over) start();
+      else if (G.over) start();
+      else pause(!G.paused);
+    } else if ((e.key === "y" || e.key === "Y") && G.running && !G.paused) {
+      const next = G.tasks.filter((k) => isLong(k) && k.s > G.now).sort((a, b) => a.s - b.s)[0];
+      if (next) split(next);
+    }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+
+  new ResizeObserver(resize).observe(cv);
+  reset();
+  resize();
+  intro();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="devtools.css">
+<title>404 · Page not found · The missing mark</title>
+<style>
+.hero { padding: 22px 24px 16px; border-bottom: 1px solid var(--border); flex: none; }
+.hero h1 { margin: 0; font: 600 clamp(20px, 3.2vw, 34px)/1.2 var(--mono); color: var(--poor); letter-spacing: -0.01em; }
+.hero h1.found { color: var(--good); }
+.hero p { margin: 8px 0 0; color: var(--dim); max-width: 78ch; font-size: 13px; }
+.hero code { font-family: var(--mono); color: var(--text); font-size: 12px; }
+.rec { flex: 1; min-height: 150px; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.ruler { height: 18px; flex: none; position: relative; border-bottom: 1px solid var(--border); font-size: 10px; color: var(--dim); }
+.ruler span { position: absolute; top: 2px; transform: translateX(-100%); padding-right: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tracks { flex: 1; position: relative; }
+.grid { position: absolute; inset: 0; pointer-events: none; }
+.grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: #ffffff10; }
+.track-head { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-weight: 500; border-bottom: 1px solid var(--border-soft); background: #2b2b2bcc; position: relative; }
+.track-head .tri { color: var(--dim); font-size: 9px; }
+.lane { position: relative; }
+.flag { position: absolute; top: 4px; font: 600 10px/16px var(--sans); padding: 0 5px; border-radius: 2px; background: #7cacf8; color: #1d1d1d; white-space: nowrap; transform: translateX(-1px); }
+.flag.ghost { background: none; color: var(--poor); border: 1px dashed var(--poor); animation: pulse 1.2s ease-in-out infinite; transform: translateX(-100%); }
+.flag.found { background: var(--good); }
+@keyframes pulse { 50% { opacity: .35; } }
+.mline { position: absolute; top: 0; bottom: 0; border-left: 1px solid #7cacf8; pointer-events: none; }
+.mline.ghost { border-left: 1px dashed var(--poor); }
+.mline.found { border-left-color: var(--good); }
+.measure { position: absolute; height: 18px; font: 11px/18px var(--sans); padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 1px; color: #1d1d1d; background: #d49ad4; }
+.measure.ghost { background: repeating-linear-gradient(-45deg, #ff4e4222 0 4px, transparent 4px 8px); border: 1px dashed var(--poor); color: var(--poor); line-height: 16px; }
+.task { position: absolute; top: 4px; height: 14px; background: #8f9399; border-radius: 1px; }
+.task i { position: absolute; left: 0; right: 0; top: 16px; height: 14px; background: #e8c15e; }
+.dialog {
+  position: absolute; right: 16px; bottom: 14px; width: 250px; background: #2d2d2d; border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px 14px; box-shadow: 0 6px 20px #0008; font-variant-numeric: tabular-nums;
+}
+.dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
+.dialog dt { color: var(--dim); }
+.dialog dd { margin: 0; }
+.dialog .buf { height: 4px; background: #ffffff1a; border-radius: 2px; margin-top: 3px; overflow: hidden; }
+.dialog .buf i { display: block; height: 100%; background: var(--poor); width: 100%; }
+/* Console drawer */
+.drawer { height: 42%; min-height: 200px; flex: none; border-top: 1px solid var(--border); display: flex; flex-direction: column; background: var(--bg); }
+.drawer-tabs { display: flex; align-items: center; height: 26px; border-bottom: 1px solid var(--border); background: var(--toolbar); flex: none; }
+.drawer-tabs span { padding: 0 12px; color: var(--dim); height: 100%; display: flex; align-items: center; }
+.drawer-tabs span.on { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border-soft); background: var(--panel); flex: none; }
+.chips span { color: var(--dim); align-self: center; }
+.chips button { font: 11px var(--mono); background: #ffffff0d; border: 1px solid var(--border); border-radius: 12px; padding: 2px 9px; color: var(--text); cursor: pointer; }
+.chips button:hover { background: #ffffff1a; }
+.out { flex: 1; overflow: auto; font: 11.5px/1.5 var(--mono); }
+.msg { padding: 3px 10px 3px 26px; border-bottom: 1px solid #ffffff0d; position: relative; white-space: pre-wrap; word-break: break-word; }
+.msg::before { position: absolute; left: 10px; color: var(--faint); }
+.msg.in::before { content: "\203A"; color: var(--accent); }
+.msg.ret { color: var(--dim); }
+.msg.ret::before { content: "\2039\00B7"; left: 8px; }
+.msg.err { background: #290000; color: #f28b82; border-color: #5c0000; }
+.msg.err::before { content: "\2716"; color: #f28b82; font-size: 9px; top: 5px; }
+.msg.warn { background: #332b00; color: #ffd665; border-color: #665500; }
+.msg.warn::before { content: "\26A0"; color: #ffd665; font-size: 10px; }
+.msg.info { color: var(--dim); }
+.msg .src { float: right; color: var(--dim); text-decoration: underline; margin-left: 12px; }
+.msg .k { color: #9cdcfe; }
+.msg .s { color: #ce9178; }
+.msg .n { color: #b5cea8; }
+.prompt { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-top: 1px solid #ffffff0d; }
+.prompt b { color: var(--accent); font-weight: 400; }
+.prompt input { flex: 1; background: none; border: 0; color: var(--text); font: 11.5px var(--mono); outline: none; }
+@media (max-height: 700px) { .hero p { display: none; } }
+</style>
+</head>
+<body>
+<div class="dt">
+<div data-devtools="tabs"></div>
+<div data-devtools="toolbar"></div>
+<div class="dt-body">
+  <section class="hero" aria-live="polite">
+    <h1 id="title">The mark 'page-found' does not exist.</h1>
+    <p id="sub"></p>
+  </section>
+  <section class="rec" aria-label="Recording">
+    <div class="ruler" id="ruler" aria-hidden="true"></div>
+    <div class="tracks">
+      <div class="grid" id="grid"></div>
+      <div class="track-head"><span class="tri">&#9660;</span>Timings</div>
+      <div class="lane" id="timings" style="height:76px"></div>
+      <div class="track-head"><span class="tri">&#9660;</span>Main <small style="color:var(--dim);font-weight:400">&mdash; webperf-snippets.net<span data-path></span></small></div>
+      <div class="lane" id="main" style="height:40px"></div>
+    </div>
+    <div class="dialog" id="dialog" aria-hidden="true"></div>
+  </section>
+  <section class="drawer" aria-label="Console">
+    <div class="drawer-tabs" aria-hidden="true"><span class="on">Console</span><span>Issues</span><span>Performance monitor</span></div>
+    <div class="chips" id="chips"><span>Try:</span></div>
+    <div class="out" id="out" role="log"></div>
+    <label class="prompt"><b>&rsaquo;</b><input id="input" spellcheck="false" autocomplete="off" aria-label="Console input" placeholder="performance.mark('page-found')"></label>
+  </section>
+</div>
+<div data-devtools="status"></div>
+</div>
+<script src="devtools.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const sec = (ms) => (ms / 1000).toFixed(2) + " s";
+
+  // ---- What the page really does -----------------------------------------
+  performance.mark("start");
+  let firstError = null;
+  try {
+    performance.measure("navigation", "start", "page-found");
+  } catch (e) {
+    firstError = e;
+  }
+
+  // ---- Console -----------------------------------------------------------
+  const out = $("out");
+  function print(cls, html, src) {
+    const d = document.createElement("div");
+    d.className = "msg " + cls;
+    d.innerHTML = (src ? `<span class="src">${esc(src)}</span>` : "") + html;
+    out.appendChild(d);
+    out.scrollTop = out.scrollHeight;
+  }
+  const errText = (e) => `Uncaught ${e instanceof DOMException ? "DOMException" : e.name}: ${esc(e.message)}`;
+  const fmtVal = (v) => {
+    if (typeof v === "string") return `<span class="s">'${esc(v)}'</span>`;
+    if (typeof v === "number") return `<span class="n">${v}</span>`;
+    if (v === null) return `<span class="k">null</span>`;
+    if (v === undefined) return `<span class="k">undefined</span>`;
+    return esc(String(v));
+  };
+  const fmtEntry = (e) => `${e.constructor.name} {name: ${fmtVal(e.name)}, entryType: ${fmtVal(e.entryType)}, startTime: ${fmtVal(Math.round(e.startTime * 10) / 10)}, duration: ${fmtVal(Math.round(e.duration * 10) / 10)}, detail: ${fmtVal(e.detail)}}`;
+  const fmt = (v) => Array.isArray(v)
+    ? `(${v.length}) [${v.map((e) => e.constructor.name).join(", ")}]` + v.map((e, i) => `\n  ${i}: ${fmtEntry(e)}`).join("")
+    : v instanceof PerformanceEntry ? fmtEntry(v) : fmtVal(v);
+
+  if (firstError) {
+    print("err", errText(firstError) + `\n    at findPage (router.js:404:15)\n    at navigate (router.js:12:3)`, "router.js:404");
+  }
+  print("info", "// This console only speaks the User Timing API. Type help for the list.");
+
+  const str = String.raw`\s*(['"\x60])(.*?)\1\s*`;
+  const commands = [
+    [new RegExp(`^performance\\.mark\\(${str}\\)$`), (m) => performance.mark(m[2])],
+    [/^performance\.measure\((.*)\)$/, (m) => {
+      const args = [...m[1].matchAll(/(['"`])(.*?)\1/g)].map((a) => a[2]);
+      const rest = m[1].replace(/(['"`])(.*?)\1/g, "").replace(/[\s,]/g, "");
+      if (!args.length || rest) throw new TypeError("Only string arguments here: performance.measure('name', 'startMark', 'endMark')");
+      return performance.measure(...args);
+    }],
+    [new RegExp(`^performance\\.getEntriesByType\\(${str}\\)$`), (m) => performance.getEntriesByType(m[2])],
+    [new RegExp(`^performance\\.getEntriesByName\\(${str}\\)$`), (m) => performance.getEntriesByName(m[2])],
+    [new RegExp(`^performance\\.clearMarks\\((?:${str})?\\)$`), (m) => performance.clearMarks(m[2])],
+    [new RegExp(`^performance\\.clearMeasures\\((?:${str})?\\)$`), (m) => performance.clearMeasures(m[2])],
+    [/^performance\.now\(\)$/, () => performance.now()],
+  ];
+  const history = [];
+  let hpos = 0;
+
+  function run(src) {
+    src = src.trim().replace(/;$/, "");
+    if (!src) return;
+    history.push(src); hpos = history.length;
+    print("in", esc(src));
+    if (src === "help" || src === "help()") {
+      print("info", "performance.mark('name')\nperformance.measure('name', 'startMark', 'endMark')\nperformance.getEntriesByType('mark' | 'measure')\nperformance.getEntriesByName('name')\nperformance.clearMarks('name')\nperformance.clearMeasures()\nperformance.now()\nclear()");
+      return;
+    }
+    if (src === "clear()" || src === "console.clear()") { out.innerHTML = ""; print("info", "Console was cleared"); return; }
+    const cmd = commands.find(([re]) => re.test(src));
+    if (!cmd) {
+      print("warn", "This console only understands the User Timing API. Try performance.mark('page-found').");
+      return;
+    }
+    try {
+      const v = cmd[1](src.match(cmd[0]));
+      print("ret", fmt(v));
+    } catch (e) {
+      print("err", errText(e));
+    }
+    tick();
+  }
+
+  const input = $("input");
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { run(input.value); input.value = ""; }
+    else if (e.key === "ArrowUp" && hpos > 0) { input.value = history[--hpos]; e.preventDefault(); }
+    else if (e.key === "ArrowDown") { hpos = Math.min(history.length, hpos + 1); input.value = history[hpos] || ""; e.preventDefault(); }
+  });
+  for (const c of ["performance.mark('page-found')", "performance.measure('navigation', 'start', 'page-found')", "performance.getEntriesByType('measure')", "performance.clearMarks('page-found')"]) {
+    const b = document.createElement("button");
+    b.textContent = c;
+    b.addEventListener("click", () => { run(c); input.focus(); });
+    $("chips").appendChild(b);
+  }
+
+  // ---- Main thread decoration: small idle tasks --------------------------
+  const tasks = [];
+  let nextTask = 300;
+
+  // ---- Timeline ----------------------------------------------------------
+  function niceStep(span) {
+    const raw = span / 8;
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw);
+  }
+
+  function tick() {
+    const now = performance.now();
+    const marks = performance.getEntriesByType("mark");
+    const measures = performance.getEntriesByType("measure");
+    const found = marks.find((m) => m.name === "page-found");
+    const start = marks.find((m) => m.name === "start");
+    const end = found ? Math.max(found.startTime * 1.08, 4000) : Math.max(10000, now + 1500);
+    const x = (t) => (t / end) * 100 + "%";
+
+    while (nextTask < Math.min(now, end)) {
+      tasks.push({ s: nextTask, d: 3 + Math.random() * 9 });
+      nextTask += 400 + Math.random() * 900;
+    }
+
+    // Ruler and grid
+    const step = niceStep(end);
+    let r = "", g = "";
+    for (let t = step; t < end; t += step) {
+      r += `<span style="left:${x(t)}">${t >= 1000 ? t / 1000 + " s" : t + " ms"}</span>`;
+      g += `<i style="left:${x(t)}"></i>`;
+    }
+    $("ruler").innerHTML = r;
+    $("grid").innerHTML = g;
+
+    // Marks, measures, and the ghost of the missing ones
+    let h = "";
+    for (const m of marks) {
+      h += `<div class="mline${m === found ? " found" : ""}" style="left:${x(m.startTime)}"></div>`;
+      h += `<div class="flag${m === found ? " found" : ""}" style="left:${x(m.startTime)}">${esc(m.name)}</div>`;
+    }
+    if (!found) {
+      h += `<div class="mline ghost" style="left:${x(now)}"></div>`;
+      h += `<div class="flag ghost" style="left:${x(now)}">page-found?</div>`;
+      if (start) h += `<div class="measure ghost" style="top:28px;left:${x(start.startTime)};width:${x(now - start.startTime)}">navigation &middot; no end mark &middot; ${sec(now - start.startTime)} and counting</div>`;
+    }
+    measures.forEach((m, i) => {
+      h += `<div class="measure" style="top:${(found ? 28 : 52) + (i % 2) * 22}px;left:${x(m.startTime)};width:${x(m.duration)}">${esc(m.name)} &middot; ${sec(m.duration)}</div>`;
+    });
+    $("timings").innerHTML = h;
+
+    $("main").innerHTML = tasks.filter((t) => t.s < end).map((t) => `<div class="task" style="left:${x(t.s)};width:max(2px,${x(t.d)})"><i></i></div>`).join("");
+
+    // Recording dialog
+    $("dialog").innerHTML = found
+      ? `<dl><dt>Status</dt><dd class="good">Found</dd><dt>Time</dt><dd>${sec(found.startTime)}</dd><dt>Page</dt><dd class="poor">Still 404</dd></dl>`
+      : `<dl><dt>Status</dt><dd>Recording</dd><dt>Time</dt><dd>${sec(now)}</dd><dt>Waiting for</dt><dd class="mono">'page-found'</dd><dt>Buffer usage</dt><dd>404%<div class="buf"><i></i></div></dd></dl>`;
+
+    // Headline
+    const navigation = measures.find((m) => m.name === "navigation");
+    if (found) {
+      $("title").textContent = navigation ? `navigation: ${sec(navigation.duration)}. Still 404.` : `Found 'page-found' at ${sec(found.startTime)}.`;
+      $("title").className = "found";
+      $("sub").innerHTML = navigation
+        ? `The measure works now, and it sits in the Timings track as it would in a real recording. Every <code>performance.mark()</code> and <code>performance.measure()</code> of a page shows up there; add <code>detail.devtools</code> to draw them in tracks of your own. The page you wanted is still not here, though. Run <code>performance.clearMarks('page-found')</code> to lose it again.`
+        : `The mark exists now. Run <code>performance.measure('navigation', 'start', 'page-found')</code> to measure how long you looked for it.`;
+    } else {
+      $("title").textContent = "The mark 'page-found' does not exist.";
+      $("title").className = "";
+      $("sub").innerHTML = `That is the real error your browser threw when this page ran <code>performance.measure('navigation', 'start', 'page-found')</code>: you cannot measure up to a moment that never happened. Like this URL. Mark it yourself in the console below.`;
+    }
+  }
+
+  tick();
+  setInterval(tick, 200);
+})();
+</script>
+</body>
+</html>
