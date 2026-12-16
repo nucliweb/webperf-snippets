@@ -50,6 +50,26 @@ preload/modulepreload → preconnect → dns-prefetch → prefetch → prerender
 **Tip:** Preload is for resources needed in the current page. Prefetch is for resources needed in future navigations. Don't confuse them!
 </Callout>
 
+### Unused image preloads
+
+A preload downloads its file whether the page uses it or not, so the request alone does not prove the preload was useful. The snippet counts an image preload as used when an element shows its file: the image an `<img>` displays (`currentSrc`), a `<video>` poster, an `<input type="image">`, an SVG `<image>`, or a `url()` in the computed style of an element or its `::before` and `::after`. An `imagesrcset` preload is used when any of its candidates is shown.
+
+The common case is a `<picture>` that loads another format than the one preloaded:
+
+```html
+<link rel="preload" as="image" href="hero.avif" type="image/avif" />
+
+<picture>
+  <source type="image/jxl" srcset="hero.jxl" />
+  <source type="image/avif" srcset="hero.avif" />
+  <img src="hero.jpg" width="1200" height="630" alt="..." />
+</picture>
+```
+
+A browser that supports JPEG XL downloads `hero.avif` for the preload and `hero.jxl` for the image. Preload the format the browser picks, with `type` so that a browser without support skips it, or rely on `fetchpriority="high"` on the `<img>`.
+
+What the snippet leaves unjudged: an off-screen lazy `<img>` that has not picked its file yet counts all its candidates as shown, and on a page with more than 5,000 elements an image preload that no `<img>`, poster or SVG `<image>` uses is not reported, since checking the styles of every element would take too long.
+
 ### Hints in the Link header
 
 A server can send the same hints in the `Link` response header of the document instead of the HTML, for example `Link: <https://cdn.example>; rel=preconnect`. The browser acts on them before it parses the HTML, and a server or CDN can also send them as a `103 Early Hints` response, while the page is still being generated.
@@ -151,6 +171,7 @@ For **preconnect/dns-prefetch**:
 | Requests without credentials and no `crossorigin` preconnect | Warning | Fonts and modules open a connection of their own |
 | Requests with credentials and only a `crossorigin` preconnect | Warning | Images and classic scripts open a connection of their own |
 | Unused preload | Warning | Wasted bandwidth |
+| AVIF or JPEG XL image preload without `type` | Info | A browser without support downloads a file it cannot use |
 | Preconnect no request of its mode used | Warning | Wasted connection |
 | First request opened a new connection | Warning | The preconnected connection was closed before it |
 | Too many preloads (> 6) | Warning | Bandwidth competition |

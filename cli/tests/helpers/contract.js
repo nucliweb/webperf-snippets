@@ -185,6 +185,38 @@ const SMALL_PAGES = (other) => ({
   ),
   // A preload for a viewport this page does not have is conditional, not unused
   "/hints-conditional": page('<link rel="preload" href="/wide.css" as="style" media="(min-width: 5000px)">', "<h1>conditional</h1>"),
+  // Image preloads, each with what uses it, or nothing. The preload downloads its URL whether
+  // anything uses it or not, so a Resource Timing entry does not mean it was used.
+  "/preload-image-unused": page('<link rel="preload" as="image" href="/hero.png?other">', '<img src="/hero.png" width="600" height="400" alt="hero">'),
+  "/preload-image-used": page('<link rel="preload" as="image" href="/hero.png">', '<img src="/hero.png" width="600" height="400" alt="hero">'),
+  // A preload with imagesrcset and no href, which the <img> with the same srcset uses
+  "/preload-image-srcset": page(
+    '<link rel="preload" as="image" imagesrcset="/hero.png?w=600 600w, /hero.png?w=1200 1200w" imagesizes="600px">',
+    '<img src="/hero.png?w=600" srcset="/hero.png?w=600 600w, /hero.png?w=1200 1200w" sizes="600px" width="600" height="400" alt="hero">'
+  ),
+  "/preload-image-background": page('<link rel="preload" as="image" href="/hero.png?bg">', '<div style="width:600px;height:400px;background:url(/hero.png?bg) center/cover"></div>'),
+  "/preload-image-pseudo": page(
+    '<link rel="preload" as="image" href="/hero.png?before"><style>.hero::before{content:"";display:block;width:600px;height:400px;background-image:url(/hero.png?before)}</style>',
+    '<div class="hero"></div>'
+  ),
+  "/preload-image-poster": page('<link rel="preload" as="image" href="/hero.png?poster">', '<video width="300" height="150" poster="/hero.png?poster"></video>'),
+  // An off-screen lazy image has not picked its file yet: any of its candidates may be the one
+  "/preload-image-lazy": page(
+    '<link rel="preload" as="image" href="/hero.png?lazy">',
+    '<div style="height:3000px"></div><img src="/hero.png?lazy" loading="lazy" width="600" height="400" alt="lazy">'
+  ),
+  // The case of a <picture> that loads another format: the preload downloads a file the page never shows
+  "/preload-image-picture": page(
+    '<link rel="preload" as="image" href="/hero.png?avif" type="image/avif">',
+    '<picture><source type="image/webp" srcset="/hero.png?webp"><img src="/hero.png?jpg" width="600" height="400" alt="hero"></picture>'
+  ),
+  // A preload for a viewport this page does not have, which Resource-Hints judges like Resource-Hints-Validation
+  "/preload-image-conditional": page('<link rel="preload" as="image" href="/hero.png?wide" media="(min-width: 5000px)">', "<h1>conditional</h1>"),
+  // Preloads of a format some browsers do not support, without and with type
+  "/preload-image-no-type": page('<link rel="preload" as="image" href="/hero.jxl">', '<img src="/hero.jxl" width="600" height="400" alt="hero">'),
+  "/preload-image-typed": page('<link rel="preload" as="image" href="/hero.jxl" type="image/jxl">', '<img src="/hero.jxl" width="600" height="400" alt="hero">'),
+  // The format is in the response, not in the URL
+  "/preload-image-no-type-header": page('<link rel="preload" as="image" href="/image-avif">', '<img src="/image-avif" width="600" height="400" alt="hero">'),
   // A large block of content that moves down by 500 px 300 ms after the load: a layout shift above 0.25
   "/cls-big": page(
     "",
@@ -471,6 +503,10 @@ export async function startContractServers() {
     if (path === "/heavy") return send("text/html", HEAVY_PAGE(otherUrl));
     if (path === "/frame") return send("text/html", "<p>frame</p>");
     if (path === "/hero.png") return send("image/png", png);
+    // The same bytes under the type of another format: the tests check what the snippets read
+    // from the URL or the response, not how the browser decodes it
+    if (path === "/hero.jxl") return send("image/jxl", png);
+    if (path === "/image-avif") return send("image/avif", png);
     if (path === "/style.css") return send("text/css", "h1{color:#333}");
     if (path.endsWith(".js")) return send("application/javascript", "window.__app = true;");
     res.writeHead(404);

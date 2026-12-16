@@ -66,6 +66,113 @@
       return null;
     }
   }
+  function detectFormat(url) {
+    if (!url) return "unknown";
+    const lower = url.toLowerCase();
+    const path = lower.split("?")[0];
+    const query = lower.includes("?") ? lower.split("?")[1] : "";
+    const cloudinaryMatch = path.match(/\/f_(auto|avif|webp|jxl|png|jpg|jpeg|gif|svg)[,/]/);
+    if (cloudinaryMatch) {
+      const fmt = cloudinaryMatch[1];
+      return fmt === "auto" ? "auto (cdn)" : fmt === "jpeg" ? "jpg" : fmt;
+    }
+    const qMatch = query.match(/(?:^|&)(?:fm|format)=(avif|webp|jxl|png|jpg|jpeg|gif|svg)(?:&|$)/);
+    if (qMatch) return qMatch[1] === "jpeg" ? "jpg" : qMatch[1];
+    const extMatch = path.match(/\.(avif|webp|jxl|png|gif|svg|jpg|jpeg)(?:[?#]|$)/);
+    if (extMatch) return extMatch[1] === "jpeg" ? "jpg" : extMatch[1];
+    const lastSegment = path.split("/").pop() || "";
+    if (!lastSegment.includes(".")) return "auto (cdn?)";
+    return "unknown";
+  }
+  function mediaExcludesViewport(media) {
+    if (!media) return false;
+    try {
+      return !window.matchMedia(media).matches;
+    } catch {
+      return true;
+    }
+  }
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) url = url.replace(/,+$/, ""); else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++; else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({
+        url: url,
+        descriptor: descriptor
+      });
+    }
+    return candidates;
+  }
+  function imagePreloadUse(maxElements = 5000) {
+    const key = url => {
+      try {
+        const parsed = new URL(url, document.baseURI);
+        return parsed.origin + parsed.pathname + parsed.search;
+      } catch {
+        return null;
+      }
+    };
+    const collect = (urls, url) => {
+      const k = url ? key(url) : null;
+      if (k) urls.add(k);
+    };
+    let elementUrls = null;
+    let styleUrls = null;
+    let stylesComplete = true;
+    const readElements = () => {
+      const urls = new Set;
+      document.querySelectorAll("img").forEach(img => {
+        if (img.complete && img.currentSrc) return collect(urls, img.currentSrc);
+        collect(urls, img.getAttribute("src"));
+        parseSrcset(img.getAttribute("srcset")).forEach(c => collect(urls, c.url));
+        if (img.parentElement?.tagName === "PICTURE") img.parentElement.querySelectorAll("source").forEach(source => parseSrcset(source.getAttribute("srcset")).forEach(c => collect(urls, c.url)));
+      });
+      document.querySelectorAll("video[poster]").forEach(video => collect(urls, video.getAttribute("poster")));
+      document.querySelectorAll('input[type="image"][src]').forEach(input => collect(urls, input.getAttribute("src")));
+      document.querySelectorAll("image").forEach(image => collect(urls, image.getAttribute("href") || image.getAttribute("xlink:href")));
+      return urls;
+    };
+    const readStyles = () => {
+      const urls = new Set;
+      const elements = document.querySelectorAll("*");
+      stylesComplete = elements.length <= maxElements;
+      const properties = [ "background-image", "mask-image", "border-image-source", "list-style-image", "content" ];
+      for (let i = 0; i < Math.min(elements.length, maxElements); i++) for (const pseudo of [ null, "::before", "::after" ]) {
+        const style = getComputedStyle(elements[i], pseudo);
+        for (const property of properties) {
+          const value = style.getPropertyValue(property);
+          if (!value.includes("url(")) continue;
+          for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) collect(urls, match[2]);
+        }
+      }
+      return urls;
+    };
+    return (href, imagesrcset) => {
+      const wanted = [ href, ...parseSrcset(imagesrcset).map(c => c.url) ].filter(Boolean).map(key).filter(Boolean);
+      if (wanted.length === 0) return null;
+      elementUrls ||= readElements();
+      if (wanted.some(url => elementUrls.has(url))) return true;
+      styleUrls ||= readStyles();
+      if (wanted.some(url => styleUrls.has(url))) return true;
+      return stylesComplete ? false : null;
+    };
+  }
   const PRECONNECT_BUDGET = 4;
   const hintTypes = [ {
     rel: "preload",
@@ -114,6 +221,7 @@
         fetchpriority: link.fetchPriority || link.getAttribute("fetchpriority") || "",
         type: link.type || "",
         media: link.media || "",
+        imagesrcset: link.getAttribute("imagesrcset") || "",
         element: link,
         source: "dom"
       });
@@ -193,14 +301,55 @@
   });
   const preloads = allHints.filter(h => h.rel === "preload");
   const loadedResources = performance.getEntriesByType("resource").filter(e => !isOwnRequest(e));
+  const imagePreloadUsed = imagePreloadUse();
   preloads.forEach(preload => {
-    const wasUsed = loadedResources.some(r => r.name === preload.href);
-    if (!wasUsed) issues.push({
+    if (mediaExcludesViewport(preload.media)) return;
+    if (preload.as === "image") {
+      if (imagePreloadUsed(preload.href, preload.imagesrcset) === false) issues.push({
+        hint: preload,
+        code: "unused-preload",
+        issue: "Preloaded image that no element of the page shows, so it is downloaded and not used",
+        severity: "warning",
+        fix: "Preload the file the page shows (its currentSrc, or the source a <picture> picks), or remove the preload"
+      });
+    } else if (!loadedResources.some(r => r.name === preload.href)) issues.push({
       hint: preload,
       code: "unused-preload",
       issue: "Preloaded resource not used within page load",
       severity: "warning",
       fix: "Remove unused preload or verify it's needed"
+    });
+  });
+  const FORMAT_TYPES = {
+    avif: "image/avif",
+    jxl: "image/jxl"
+  };
+  const FORMAT_NAMES = {
+    avif: "an AVIF",
+    jxl: "a JPEG XL"
+  };
+  preloads.filter(p => p.as === "image" && !p.type && !mediaExcludesViewport(p.media)).forEach(preload => {
+    const absolute = url => {
+      try {
+        return new URL(url, document.baseURI).href;
+      } catch {
+        return "";
+      }
+    };
+    const urls = [ preload.href, ...parseSrcset(preload.imagesrcset).map(c => absolute(c.url)) ].filter(Boolean);
+    const formatOf = url => {
+      const contentType = loadedResources.find(r => r.name === url)?.contentType || "";
+      const fromResponse = Object.keys(FORMAT_TYPES).find(f => contentType === FORMAT_TYPES[f]);
+      return fromResponse || detectFormat(url);
+    };
+    const format = urls.map(formatOf).find(f => f in FORMAT_TYPES);
+    if (!format) return;
+    issues.push({
+      hint: preload,
+      code: "preload-image-no-type",
+      issue: `Preload of ${FORMAT_NAMES[format]} image without type, which a browser without support for the format downloads and cannot use`,
+      severity: "info",
+      fix: `Add type="${FORMAT_TYPES[format]}", so that a browser without support skips the preload`
     });
   });
   const preconnects = allHints.filter(h => h.rel === "preconnect" || h.rel === "dns-prefetch");
