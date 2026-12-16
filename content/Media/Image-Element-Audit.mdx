@@ -184,7 +184,7 @@ The browser drops markup errors in `srcset` and `sizes` without a word and falls
 
 The browser takes the first `sizes` entry whose condition matches, so `(min-width: 1200px)` after `(min-width: 600px)` never applies. The snippet judges the order of single `(min-width)` and `(max-width)` conditions in the same unit and an entry after one without condition; it leaves other conditions alone. Lengths are checked by the browser itself (`CSS.supports`), so `calc()` and `auto` are accepted.
 
-The snippet reports `w` descriptors without `sizes` only when the image is narrower than 90% of the viewport: for an image as wide as the viewport, the `100vw` the browser assumes is right.
+The snippet reports `w` descriptors without `sizes` only when the image is narrower than 90% of the viewport: for an image as wide as the viewport, the `100vw` the browser assumes is right. The demo in [Fixing an oversized image](/Media/Oversized-Images#fixing-an-oversized-image) shows which file each of these mistakes makes the browser pick.
 
 #### Format detection
 
