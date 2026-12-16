@@ -795,8 +795,17 @@ table td:first-child > code {
   color: #e3e3e3;
 }
 
+/* Under the demo, it shows only when the demo takes long to load, or without JavaScript */
 .wp-not-found-fallback {
   text-align: center;
+  opacity: 0;
+  animation: wp-not-found-late 0.3s ease-out 1.2s forwards;
+}
+
+@keyframes wp-not-found-late {
+  to {
+    opacity: 1;
+  }
 }
 
 .wp-not-found-code {
@@ -823,4 +832,9 @@ table td:first-child > code {
   height: 100%;
   border: 0;
   background: #1f1f1f;
+}
+
+/* Until a demo is picked, the empty iframe would hide the fallback */
+.wp-not-found-demo:not([src]) {
+  visibility: hidden;
 }
