@@ -46,6 +46,8 @@
 .tips { margin: 0; padding-left: 18px; color: var(--dim); }
 .tips li { margin-bottom: 5px; }
 .tips b { color: var(--text); font-weight: 500; }
+.split-line { margin: 0 0 12px; color: var(--dim); }
+.split-line b { font-weight: 600; }
 @media (max-width: 760px) { .drawer { grid-template-columns: 1fr; } .hud .title { display: none; } }
 </style>
 </head>
@@ -58,7 +60,7 @@
     <div class="title"><b>Long task hunter</b><span>Keep the page responsive. The page does not exist, so it should be easy.</span></div>
     <div><div class="l">INP</div><div class="v" id="hInp">&ndash;</div></div>
     <div><div class="l">Interactions</div><div class="v" id="hInt">0</div></div>
-    <div><div class="l">Tasks split</div><div class="v" id="hSplit">0</div></div>
+    <div><div class="l">Score</div><div class="v" id="hScore">0</div></div>
     <div><div class="l">Time left</div><div class="v" id="hTime">45 <small>s</small></div></div>
   </div>
   <div class="stage" id="stage">
@@ -69,6 +71,8 @@
   </div>
   <div class="drawer">
     <section aria-live="polite">
+      <h3>Last split</h3>
+      <p class="split-line" id="lastSplit">No splits yet. The closer to the now line, the more it scores.</p>
       <h3>Last interaction</h3>
       <div id="last"><p style="color:var(--dim);margin:0">No interactions yet.</p></div>
     </section>
@@ -77,7 +81,8 @@
       <ul class="tips">
         <li>Inputs arrive at the <b>now</b> line. If a task is running, the input waits until it ends: that is <b>input delay</b>.</li>
         <li>Tasks over 50 ms are <b>long tasks</b> (red corner and stripes). Click one before it starts, or press <kbd>Y</kbd>, to split it with <b>scheduler.yield()</b>. Each yield costs a few ms, but lets inputs in between.</li>
-        <li>The dashed line of each upcoming input shows the task it will land on. Split those first.</li>
+        <li>The later you split, the more it scores: <b>Perfect</b> within 150 ms of the now line, <b>Great</b> within 400 ms, <b>Good</b> within 800 ms. Perfect and Great build a combo up to x5; an <b>Early</b> split resets it.</li>
+        <li>The dashed line of each upcoming input shows the task it will land on. A good interaction scores 10; a poor one costs 50 and the combo, and so does a click that splits nothing (10).</li>
         <li><b>INP</b> is close to the slowest interaction: one bad one is enough. <kbd>Space</kbd> pauses.</li>
       </ul>
     </section>
@@ -106,7 +111,7 @@
   let G;
 
   function reset() {
-    G = { running: false, paused: false, over: false, now: 0, last: 0, viewMs: 3000, tasks: [], inputs: [], taskCursor: 400, inputCursor: 900, splits: 0, floats: [], done: [] };
+    G = { running: false, paused: false, over: false, now: 0, last: 0, viewMs: 3000, tasks: [], inputs: [], taskCursor: 400, inputCursor: 900, splits: 0, floats: [], done: [], score: 0, combo: 1, maxCombo: 1, grades: { Perfect: 0, Great: 0, Good: 0, Early: 0 } };
     spawn();
   }
 
@@ -140,7 +145,28 @@
     for (const t of G.tasks) if (t.s > task.s) { t.s += extra; t.segs.forEach((g) => (g.s += extra)); }
     G.taskCursor += extra;
     G.splits++;
-    float(task.s + task.d / 2, `${label || ""}scheduler.yield() × ${n - 1}`, "#7cacf8");
+    score(task, n);
+  }
+
+  // The later a long task is split, the more it scores: splitting everything as soon as it shows
+  // up keeps INP low, but scores almost nothing and resets the combo.
+  const GRADES = [
+    { name: "Perfect", within: 150, points: 100, color: "#0cce6b", combo: 1 },
+    { name: "Great", within: 400, points: 60, color: "#7cacf8", combo: 1 },
+    { name: "Good", within: 800, points: 25, color: "#e3e3e3", combo: 0 },
+    { name: "Early", within: Infinity, points: 5, color: "#a8a8a8", combo: -1 },
+  ];
+  function score(task, pieces) {
+    const lead = task.s - G.now;
+    const g = GRADES.find((x) => lead <= x.within);
+    if (g.combo < 0) G.combo = 1;
+    const points = g.points * G.combo;
+    G.score += points;
+    G.grades[g.name]++;
+    float(task.s + task.d / 2, `${g.name} +${points}${G.combo > 1 ? ` (x${G.combo})` : ""}`, g.color);
+    $("lastSplit").innerHTML = `<b style="color:${g.color}">${g.name}</b>: ${task.name} split into ${pieces} pieces with scheduler.yield(), ${Math.round(lead)} ms before it started. +${points}${G.combo > 1 ? `, combo x${G.combo}` : ""}.`;
+    if (g.combo > 0) G.combo = Math.min(5, G.combo + 1);
+    G.maxCombo = Math.max(G.maxCombo, G.combo);
   }
 
   function busyAt(t) {
@@ -157,6 +183,9 @@
     inp.blocker = hit && hit.task;
     inp.done = true;
     G.done.push(inp);
+    const r = rate(inp.dur);
+    if (r === "good") { G.score += 10; float(inp.t, "+10", COLOR.good, "input"); }
+    else if (r === "poor") { G.score = Math.max(0, G.score - 50); G.combo = 1; float(inp.t, "\u221250, combo lost", COLOR.poor, "input"); }
     showLast(inp);
   }
 
@@ -166,7 +195,7 @@
     return all[Math.min(all.length - 1, Math.floor(all.length / 50))];
   }
 
-  function float(t, text, color) { G.floats.push({ t, text, color, born: performance.now() }); }
+  function float(t, text, color, lane) { G.floats.push({ t, text, color, lane, born: performance.now() }); }
 
   // ---- Loop --------------------------------------------------------------
   function frame(ts) {
@@ -227,6 +256,19 @@
     // Past region
     ctx.fillStyle = "#00000040";
     ctx.fillRect(0, L.ruler, nowX(), H);
+
+    // Scoring zones ahead of the now line: split a long task that starts inside one
+    let from = 0;
+    for (const g of GRADES.slice(0, 3)) {
+      const x0 = X(G.now + from), x1 = X(G.now + g.within);
+      ctx.fillStyle = g.color + (g.name === "Perfect" ? "26" : g.name === "Great" ? "1a" : "0d");
+      ctx.fillRect(x0, Y.mlane, x1 - x0, L.mlane);
+      ctx.fillStyle = g.color;
+      ctx.globalAlpha = 0.7;
+      ctx.fillText(g.name, x0 + 4, Y.mlane + 10);
+      ctx.globalAlpha = 1;
+      from = g.within;
+    }
 
     // Grid and ruler
     ctx.fillStyle = "#a8a8a8";
@@ -315,7 +357,8 @@
       ctx.fillStyle = f.color;
       ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
       const tw = ctx.measureText(f.text).width;
-      ctx.fillText(f.text, Math.min(W - tw - 6, Math.max(6, X(f.t) - tw / 2)), Y.task - 10 - k * 22);
+      const fy = f.lane === "input" ? Y.ilane + 24 : Y.task - 10;
+      ctx.fillText(f.text, Math.min(W - tw - 6, Math.max(6, X(f.t) - tw / 2)), fy - k * 22);
       ctx.globalAlpha = 1;
       ctx.font = "11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
     }
@@ -327,7 +370,7 @@
     $("hInp").innerHTML = v == null ? "&ndash;" : `${Math.round(v)} <small>ms</small>`;
     $("hInp").style.color = v == null ? "" : COLOR[rate(v)];
     $("hInt").textContent = G.done.length;
-    $("hSplit").textContent = G.splits;
+    $("hScore").innerHTML = `${G.score}${G.combo > 1 ? ` <small>x${G.combo}</small>` : ""}`;
     $("hTime").innerHTML = `${Math.max(0, Math.ceil((DURATION - G.now) / 1000))} <small>s</small>`;
   }
 
@@ -349,13 +392,13 @@
   // ---- States ------------------------------------------------------------
   const card = $("card");
   function intro() {
-    const best = Number(localStorage.getItem("lth-best")) || 0;
+    const best = Number(localStorage.getItem("lth-best-score")) || 0;
     card.innerHTML = `<div class="k">404 &middot; PAGE NOT FOUND</div>
       <h2>Long task hunter</h2>
       <p>The page is gone, but its main thread is still busy. Inputs arrive at the <b>now</b> line; if a long task is running, they wait for it. That wait is <b>input delay</b>, and it goes straight into <b>INP</b>.</p>
-      <p>Click a long task (red corner) before it starts to split it with <b>scheduler.yield()</b>, or press <kbd>Y</kbd>. Keep INP under 200 ms for 45 seconds.</p>
+      <p>Click a long task (red corner) before it starts to split it with <b>scheduler.yield()</b>, or press <kbd>Y</kbd>. The closer it is to the now line, the more it scores, and close calls build a combo. Splitting everything early is safe, and scores almost nothing.</p>
       <div class="row"><button class="btn" id="go">Start</button><span class="keys"><kbd>Space</kbd> start and pause &middot; <kbd>Y</kbd> split the next long task</span></div>
-      ${best ? `<p style="margin-top:10px">Your best INP: <b>${best} ms</b></p>` : ""}`;
+      ${best ? `<p style="margin-top:10px">Your best score: <b>${best}</b></p>` : ""}`;
     $("go").addEventListener("click", start);
     $("go").focus();
   }
@@ -378,8 +421,9 @@
     G.over = true; G.running = false;
     const v = Math.round(inp() || 0);
     const r = rate(v);
-    const best = Number(localStorage.getItem("lth-best")) || 0;
-    if (G.done.length && (!best || v < best)) localStorage.setItem("lth-best", v);
+    const best = Number(localStorage.getItem("lth-best-score")) || 0;
+    const record = G.score > best;
+    if (record) localStorage.setItem("lth-best-score", G.score);
     const n = { good: 0, ni: 0, poor: 0 };
     G.done.forEach((i) => n[rate(i.dur)]++);
     const msg = {
@@ -388,10 +432,11 @@
       poor: "Most inputs waited. Split the tasks that an input will land on: the dashed lines show where.",
     }[r];
     card.innerHTML = `<div class="k">404 &middot; PAGE NOT FOUND &middot; RESULT</div>
-      <div class="big" style="color:${COLOR[r]}">INP ${v} ms</div>
-      <h2 style="margin-top:0">${WORDS[r]}</h2>
+      <div class="big">${G.score} points</div>
+      <h2 style="margin-top:0">INP <span style="color:${COLOR[r]}">${v} ms, ${WORDS[r].toLowerCase()}</span>${record ? " &middot; new best score" : ""}</h2>
       <p>${msg}</p>
-      <p>${G.done.length} interactions: <span class="good">${n.good} good</span>, <span class="ni">${n.ni} needing improvement</span>, <span class="poor">${n.poor} poor</span>. ${G.splits} long tasks split.${best && v < best ? " New best." : ""}</p>
+      <p>Splits: ${G.grades.Perfect} perfect, ${G.grades.Great} great, ${G.grades.Good} good, ${G.grades.Early} early; best combo x${G.maxCombo}. ${G.done.length} interactions: <span class="good">${n.good} good</span>, <span class="ni">${n.ni} needing improvement</span>, <span class="poor">${n.poor} poor</span>.</p>
+      ${G.grades.Early > G.grades.Perfect + G.grades.Great ? `<p>Splitting early keeps the page responsive, which is the real-world advice. Here, waiting for the last moment is what scores.</p>` : ""}
       <div class="row"><button class="btn" id="go">Play again</button><a class="btn sec" href="/" target="_top">Back to home</a></div>`;
     $("overlay").hidden = false;
     $("go").addEventListener("click", start);
@@ -407,10 +452,16 @@
     if (y < Y.task - 6 || y > Y.task + 56) return;
     const t = T(x);
     const task = G.tasks.find((k) => t >= k.s && t <= end(k));
-    if (!task) return;
-    if (task.split) float(t, "Already split", "#a8a8a8");
-    else if (task.d <= 50) float(t, "Under 50 ms: not a long task", "#a8a8a8");
-    else if (task.s <= G.now) float(t, "Too late: it is already running", "#ff4e42");
+    // A click that splits nothing is a miss, so clicking without stopping does not pay
+    const miss = (text) => {
+      G.score = Math.max(0, G.score - 10);
+      G.combo = 1;
+      float(t, `${text} \u221210`, "#ff4e42");
+    };
+    if (!task) miss("Nothing there");
+    else if (task.split) miss("Already split");
+    else if (task.d <= 50) miss("Under 50 ms: not a long task");
+    else if (task.s <= G.now) miss("Too late: it is already running");
     else split(task);
   });
   addEventListener("keydown", (e) => {
