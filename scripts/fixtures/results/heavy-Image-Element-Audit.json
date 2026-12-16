@@ -10,7 +10,7 @@
     "inViewport": 11,
     "offViewport": 79,
     "totalErrors": 1,
-    "totalWarnings": 45,
+    "totalWarnings": 44,
     "totalInfos": 91,
     "lcpCandidate": {
       "selector": "div.c0:nth-of-type(2) > img",
@@ -40,11 +40,6 @@
           "code": "lcp-no-fetchpriority",
           "severity": "error",
           "message": "Add fetchpriority=\"high\" to the LCP image"
-        },
-        {
-          "code": "lcp-not-decoding-sync",
-          "severity": "warning",
-          "message": "Consider decoding=\"sync\" for the LCP image"
         },
         {
           "code": "lcp-not-preloaded",
@@ -1313,12 +1308,6 @@
       "code": "lcp-no-fetchpriority",
       "severity": "error",
       "message": "hero.png: Add fetchpriority=\"high\" to the LCP image",
-      "target": "http://127.0.0.1:8000/hero.png?i0"
-    },
-    {
-      "code": "lcp-not-decoding-sync",
-      "severity": "warning",
-      "message": "hero.png: Consider decoding=\"sync\" for the LCP image",
       "target": "http://127.0.0.1:8000/hero.png?i0"
     },
     {

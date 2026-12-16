@@ -323,11 +323,6 @@
         s: "error",
         msg: 'Remove loading="lazy" from the LCP image'
       });
-      if (decoding !== "sync") issues.push({
-        code: "lcp-not-decoding-sync",
-        s: "warning",
-        msg: 'Consider decoding="sync" for the LCP image'
-      });
       const preload = findPreloadForLcp(img, imagePreloads);
       lcpPreload = preload.match;
       lcpPreloadMismatch = preload.mismatchUrl;
