@@ -132,22 +132,35 @@
   // guessed from the URL instead
   let formatGuessedCount = 0;
 
+  // The image format a content type names, or null
+  function formatOfContentType(contentType) {
+    const type = (contentType || "").split(";")[0].trim().toLowerCase();
+    return ["avif", "webp", "jxl", "png", "gif", "svg"].find((f) => type.includes(f)) ?? (type.includes("jpeg") ? "jpg" : null);
+  }
+
+  // The content type of each file the page loaded, which the browser keeps in Resource Timing. It is
+  // empty for a file of another origin without CORS, and missing in the browsers without the field.
+  const typeByUrl = new Map(
+    performance
+      .getEntriesByType("resource")
+      .filter((e) => !isOwnRequest(e))
+      .map((e) => [e.name, e.contentType])
+  );
+
+  // The format of an image and whether it was read from the response (read), or guessed from its URL.
+  // The content type the browser already has comes first; the file is requested only without it.
   async function fetchFormat(url) {
-    if (!url) return detectFormat(url);
+    if (!url) return { format: detectFormat(url), read: false };
+    const known = formatOfContentType(typeByUrl.get(url));
+    if (known) return { format: known, read: true };
     try {
       const res = await fetch(ownRequestUrl(url), { cache: "force-cache" });
-      const ct = res.headers.get("content-type")?.split(";")[0]?.trim() || "";
-      if (ct.includes("avif")) return "avif";
-      if (ct.includes("webp")) return "webp";
-      if (ct.includes("jxl")) return "jxl";
-      if (ct.includes("png")) return "png";
-      if (ct.includes("gif")) return "gif";
-      if (ct.includes("svg")) return "svg";
-      if (ct.includes("jpeg")) return "jpg";
+      const format = formatOfContentType(res.headers.get("content-type"));
+      if (format) return { format, read: true };
     } catch {
       formatGuessedCount++;
     }
-    return detectFormat(url);
+    return { format: detectFormat(url), read: false };
   }
 
   function shortSrc(url) {
@@ -496,6 +509,19 @@
   }
   // @end-shared srcsetElement
 
+  // Whether the space of an image is reserved before its file arrives, without width and height on the
+  // <img>: the <source> that gave it its file has them, or its style has an aspect-ratio with a width
+  // or a height. An aspect-ratio alone reserves nothing, since an image without a file is 0 wide.
+  // Without computedStyleMap a width cannot be told from auto, and the image is taken as reserved.
+  function spaceReserved(img) {
+    const picked = srcsetElement(img);
+    if (picked.localName === "source" && picked.hasAttribute("width") && picked.hasAttribute("height")) return true;
+    if (!/\d/.test(getComputedStyle(img).aspectRatio)) return false;
+    const computed = img.computedStyleMap?.();
+    if (!computed) return true;
+    return ["width", "height"].some((property) => String(computed.get(property)) !== "auto");
+  }
+
   // "w" or "x" when the srcset that gave the image its file uses one kind of descriptor, null otherwise
   function srcsetDescriptorOf(img) {
     const el = srcsetElement(img);
@@ -503,6 +529,91 @@
     const { kinds } = srcsetDescriptors(el.getAttribute("srcset"));
     return kinds.size === 1 ? [...kinds][0] : null;
   }
+
+  const TYPE_FORMATS = { "image/avif": "avif", "image/webp": "webp", "image/jxl": "jxl", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/svg+xml": "svg" };
+  const FORMAT_NAMES = { avif: "AVIF", webp: "WebP", jxl: "JPEG XL", png: "PNG", jpg: "JPEG", gif: "GIF", svg: "SVG" };
+  // How well a format compresses a photo, for the order of the <source>s. Only AVIF, WebP and JPEG
+  // or PNG are ranked: JPEG XL against AVIF depends on the image.
+  const FORMAT_RANK = { avif: 3, webp: 2, jpg: 1, png: 1 };
+  const typeOf = (source) => (source.getAttribute("type") || "").trim().toLowerCase();
+  const mediaOf = (source) => (source.getAttribute("media") || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+  // The format of a <source>, from its type, or from the URL of its first candidate without one
+  function sourceFormat(source) {
+    if (typeOf(source)) return TYPE_FORMATS[typeOf(source)] ?? null;
+    const first = parseSrcset(source.getAttribute("srcset"))[0];
+    return first ? detectFormat(first.url) : null;
+  }
+
+  // The <source>s of a <picture>: the browser takes the first one whose media matches and whose type
+  // it supports, and trusts the type without looking at the file. format is that of the file the image
+  // shows, read from the response when formatRead.
+  function pictureIssues(img, format, formatRead) {
+    const issues = [];
+    const sources = Array.from(img.parentElement.querySelectorAll("source"));
+
+    // A type the file does not have: the browser picks the source for a format it does not get. Not
+    // judged when the format could not be read, or when a CDN picks it by the Accept header.
+    const picked = srcsetElement(img);
+    const declared = picked.localName === "source" ? TYPE_FORMATS[typeOf(picked)] : null;
+    if (declared && formatRead && declared !== format && !detectFormat(img.currentSrc).startsWith("auto")) {
+      issues.push({
+        code: "picture-type-mismatch",
+        s: "error",
+        msg: `${elementLabel(picked)} declares ${typeOf(picked)} and its file is ${format}: the browser picks the source by its type, so this <picture> does not serve the format it declares`,
+      });
+    }
+
+    // A <source> without type and media matches in every browser, so the ones after it never apply
+    const blind = sources.findIndex((source, i) => i < sources.length - 1 && !typeOf(source) && !mediaOf(source));
+    if (blind !== -1) {
+      const after = sources.length - blind - 1;
+      issues.push({
+        code: "picture-source-without-type",
+        s: "warning",
+        msg: `${elementLabel(sources[blind])} has no type and no media, so the browser always picks it first and never uses the ${after} <source>${after === 1 ? "" : "s"} after it`,
+      });
+    }
+
+    // Two <source>s with the same type and media: the second never applies
+    const seen = new Set();
+    const duplicate = sources.find((source) => {
+      if (!typeOf(source)) return false;
+      const key = `${typeOf(source)}|${mediaOf(source)}`;
+      if (seen.has(key)) return true;
+      seen.add(key);
+      return false;
+    });
+    if (duplicate) {
+      issues.push({
+        code: "picture-duplicate-source",
+        s: "info",
+        msg: `${elementLabel(duplicate)} repeats the type${mediaOf(duplicate) ? " and media" : ""} of an earlier <source>, so the browser never uses it`,
+      });
+    }
+
+    // A format that compresses less before one that compresses more, for the same media: a browser
+    // that supports both takes the first
+    const ranked = sources.filter((source) => FORMAT_RANK[TYPE_FORMATS[typeOf(source)]]);
+    let order = null;
+    ranked.forEach((later, j) => {
+      const earlier = ranked.slice(0, j).find((e) => mediaOf(e) === mediaOf(later) && FORMAT_RANK[TYPE_FORMATS[typeOf(e)]] < FORMAT_RANK[TYPE_FORMATS[typeOf(later)]]);
+      if (earlier && !order) order = { earlier, later };
+    });
+    if (order) {
+      const first = FORMAT_NAMES[TYPE_FORMATS[typeOf(order.earlier)]];
+      const second = FORMAT_NAMES[TYPE_FORMATS[typeOf(order.later)]];
+      issues.push({
+        code: "picture-format-order",
+        s: "info",
+        msg: `${elementLabel(order.earlier)} (${first}) comes before ${elementLabel(order.later)} (${second}): a browser that supports both takes ${first}, so ${second} is only used where ${first} is not supported`,
+      });
+    }
+    return issues;
+  }
+
+  // Whether a <picture> offers a modern format in one of its <source>s
+  const pictureHasModernSource = (img) => Array.from(img.parentElement.querySelectorAll("source")).some((source) => isModernFormat(sourceFormat(source)));
 
   const images = Array.from(document.querySelectorAll("img"));
 
@@ -526,11 +637,11 @@
   const { candidate: lcpCandidate, nonImageTag } = await findLcpCandidate(images);
   const imagePreloads = Array.from(document.querySelectorAll('link[rel="preload"][as="image"]'));
 
-  // Fetch actual formats from Content-Type headers in parallel.
-  // Uses the browser cache (force-cache) so already-loaded images
-  // don't trigger new network requests. Falls back to URL detection
-  // if the server does not expose CORS headers.
-  const formats = await Promise.all(withSrc.map((img) => fetchFormat(img.currentSrc || img.src)));
+  // The format of each image, from the content type the browser has in Resource Timing. Without it,
+  // a fetch reads the Content-Type header from the HTTP cache (force-cache), and the URL is the last
+  // resort when the server does not expose CORS headers.
+  const fetchedFormats = await Promise.all(withSrc.map((img) => fetchFormat(img.currentSrc || img.src)));
+  const formats = fetchedFormats.map((f) => f.format);
 
   // @shared uniqueSelector
   // A CSS selector that matches only el in its document (or shadow root): its id when it is unique,
@@ -578,6 +689,7 @@
     const decoding = img.getAttribute("decoding");
     const fetchpriority = img.getAttribute("fetchpriority");
     const hasDimensions = img.hasAttribute("width") && img.hasAttribute("height");
+    const reserved = hasDimensions || spaceReserved(img);
 
     const issues = [];
     let lcpPreload = null;
@@ -627,7 +739,7 @@
     if (loading === "lazy" && fetchpriority === "high")
       issues.push({ code: "lazy-and-high-priority", s: "error", msg: 'Conflict: loading="lazy" + fetchpriority="high"' });
 
-    if (!hasDimensions)
+    if (!reserved)
       issues.push({ code: "missing-dimensions", s: "warning", msg: "Missing width/height attributes (CLS risk)" });
 
     if (img.hasAttribute("srcset") || img.hasAttribute("sizes")) issues.push(...srcsetSizesIssues(img, rect.width));
@@ -637,9 +749,11 @@
         .forEach((source) => {
           if (source.hasAttribute("srcset") || source.hasAttribute("sizes")) issues.push(...srcsetSizesIssues(source, rect.width));
         });
+      issues.push(...pictureIssues(img, format, fetchedFormats[i].read));
     }
 
-    if (!isModernFormat(format) && !inPicture && format !== "svg")
+    // A <picture> with a modern format in a <source> already offers it to the browsers that support it
+    if (!isModernFormat(format) && !(inPicture && pictureHasModernSource(img)) && format !== "svg")
       issues.push({ code: "no-modern-format", s: "info", msg: "No modern format detected (WebP / AVIF / JXL)" });
 
     return {
@@ -653,6 +767,7 @@
       decoding: decoding ?? "(not set)",
       fetchpriority: fetchpriority ?? "(not set)",
       hasDimensions,
+      reserved,
       hasSrcset: img.hasAttribute("srcset"),
       hasSizes: img.hasAttribute("sizes"),
       srcsetDescriptor: srcsetDescriptorOf(img),
@@ -726,7 +841,7 @@
       srcset: r.hasSrcset ? "✓" : "",
       sizes: r.hasSizes ? "✓" : "",
       "in <picture>": r.inPicture ? "✓" : "",
-      "w/h": r.hasDimensions ? "✓" : "⚠️",
+      "w/h": r.reserved ? "✓" : "⚠️",
       issues:
         r.issues.length === 0
           ? "✅"

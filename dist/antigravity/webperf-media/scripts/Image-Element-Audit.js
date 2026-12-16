@@ -95,24 +95,37 @@
     return [ "avif", "webp", "jxl", "auto (cdn)", "auto (cdn?)" ].includes(format);
   }
   let formatGuessedCount = 0;
+  function formatOfContentType(contentType) {
+    const type = (contentType || "").split(";")[0].trim().toLowerCase();
+    return [ "avif", "webp", "jxl", "png", "gif", "svg" ].find(f => type.includes(f)) ?? (type.includes("jpeg") ? "jpg" : null);
+  }
+  const typeByUrl = new Map(performance.getEntriesByType("resource").filter(e => !isOwnRequest(e)).map(e => [ e.name, e.contentType ]));
   async function fetchFormat(url) {
-    if (!url) return detectFormat(url);
+    if (!url) return {
+      format: detectFormat(url),
+      read: false
+    };
+    const known = formatOfContentType(typeByUrl.get(url));
+    if (known) return {
+      format: known,
+      read: true
+    };
     try {
       const res = await fetch(ownRequestUrl(url), {
         cache: "force-cache"
       });
-      const ct = res.headers.get("content-type")?.split(";")[0]?.trim() || "";
-      if (ct.includes("avif")) return "avif";
-      if (ct.includes("webp")) return "webp";
-      if (ct.includes("jxl")) return "jxl";
-      if (ct.includes("png")) return "png";
-      if (ct.includes("gif")) return "gif";
-      if (ct.includes("svg")) return "svg";
-      if (ct.includes("jpeg")) return "jpg";
+      const format = formatOfContentType(res.headers.get("content-type"));
+      if (format) return {
+        format: format,
+        read: true
+      };
     } catch {
       formatGuessedCount++;
     }
-    return detectFormat(url);
+    return {
+      format: detectFormat(url),
+      read: false
+    };
   }
   function shortSrc(url) {
     if (!url) return "";
@@ -387,12 +400,104 @@
     }
     return img;
   }
+  function spaceReserved(img) {
+    const picked = srcsetElement(img);
+    if (picked.localName === "source" && picked.hasAttribute("width") && picked.hasAttribute("height")) return true;
+    if (!/\d/.test(getComputedStyle(img).aspectRatio)) return false;
+    const computed = img.computedStyleMap?.();
+    if (!computed) return true;
+    return [ "width", "height" ].some(property => String(computed.get(property)) !== "auto");
+  }
   function srcsetDescriptorOf(img) {
     const el = srcsetElement(img);
     if (!el.getAttribute("srcset")) return null;
     const {kinds: kinds} = srcsetDescriptors(el.getAttribute("srcset"));
     return kinds.size === 1 ? [ ...kinds ][0] : null;
   }
+  const TYPE_FORMATS = {
+    "image/avif": "avif",
+    "image/webp": "webp",
+    "image/jxl": "jxl",
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/gif": "gif",
+    "image/svg+xml": "svg"
+  };
+  const FORMAT_NAMES = {
+    avif: "AVIF",
+    webp: "WebP",
+    jxl: "JPEG XL",
+    png: "PNG",
+    jpg: "JPEG",
+    gif: "GIF",
+    svg: "SVG"
+  };
+  const FORMAT_RANK = {
+    avif: 3,
+    webp: 2,
+    jpg: 1,
+    png: 1
+  };
+  const typeOf = source => (source.getAttribute("type") || "").trim().toLowerCase();
+  const mediaOf = source => (source.getAttribute("media") || "").trim().replace(/\s+/g, " ").toLowerCase();
+  function sourceFormat(source) {
+    if (typeOf(source)) return TYPE_FORMATS[typeOf(source)] ?? null;
+    const first = parseSrcset(source.getAttribute("srcset"))[0];
+    return first ? detectFormat(first.url) : null;
+  }
+  function pictureIssues(img, format, formatRead) {
+    const issues = [];
+    const sources = Array.from(img.parentElement.querySelectorAll("source"));
+    const picked = srcsetElement(img);
+    const declared = picked.localName === "source" ? TYPE_FORMATS[typeOf(picked)] : null;
+    if (declared && formatRead && declared !== format && !detectFormat(img.currentSrc).startsWith("auto")) issues.push({
+      code: "picture-type-mismatch",
+      s: "error",
+      msg: `${elementLabel(picked)} declares ${typeOf(picked)} and its file is ${format}: the browser picks the source by its type, so this <picture> does not serve the format it declares`
+    });
+    const blind = sources.findIndex((source, i) => i < sources.length - 1 && !typeOf(source) && !mediaOf(source));
+    if (blind !== -1) {
+      const after = sources.length - blind - 1;
+      issues.push({
+        code: "picture-source-without-type",
+        s: "warning",
+        msg: `${elementLabel(sources[blind])} has no type and no media, so the browser always picks it first and never uses the ${after} <source>${after === 1 ? "" : "s"} after it`
+      });
+    }
+    const seen = new Set;
+    const duplicate = sources.find(source => {
+      if (!typeOf(source)) return false;
+      const key = `${typeOf(source)}|${mediaOf(source)}`;
+      if (seen.has(key)) return true;
+      seen.add(key);
+      return false;
+    });
+    if (duplicate) issues.push({
+      code: "picture-duplicate-source",
+      s: "info",
+      msg: `${elementLabel(duplicate)} repeats the type${mediaOf(duplicate) ? " and media" : ""} of an earlier <source>, so the browser never uses it`
+    });
+    const ranked = sources.filter(source => FORMAT_RANK[TYPE_FORMATS[typeOf(source)]]);
+    let order = null;
+    ranked.forEach((later, j) => {
+      const earlier = ranked.slice(0, j).find(e => mediaOf(e) === mediaOf(later) && FORMAT_RANK[TYPE_FORMATS[typeOf(e)]] < FORMAT_RANK[TYPE_FORMATS[typeOf(later)]]);
+      if (earlier && !order) order = {
+        earlier: earlier,
+        later: later
+      };
+    });
+    if (order) {
+      const first = FORMAT_NAMES[TYPE_FORMATS[typeOf(order.earlier)]];
+      const second = FORMAT_NAMES[TYPE_FORMATS[typeOf(order.later)]];
+      issues.push({
+        code: "picture-format-order",
+        s: "info",
+        msg: `${elementLabel(order.earlier)} (${first}) comes before ${elementLabel(order.later)} (${second}): a browser that supports both takes ${first}, so ${second} is only used where ${first} is not supported`
+      });
+    }
+    return issues;
+  }
+  const pictureHasModernSource = img => Array.from(img.parentElement.querySelectorAll("source")).some(source => isModernFormat(sourceFormat(source)));
   const images = Array.from(document.querySelectorAll("img"));
   if (images.length === 0) {
     return {
@@ -409,7 +514,8 @@
   const withSrc = images.filter(hasSource);
   const {candidate: lcpCandidate, nonImageTag: nonImageTag} = await findLcpCandidate(images);
   const imagePreloads = Array.from(document.querySelectorAll('link[rel="preload"][as="image"]'));
-  const formats = await Promise.all(withSrc.map(img => fetchFormat(img.currentSrc || img.src)));
+  const fetchedFormats = await Promise.all(withSrc.map(img => fetchFormat(img.currentSrc || img.src)));
+  const formats = fetchedFormats.map(f => f.format);
   function uniqueSelector(el) {
     const root = el.getRootNode();
     const matchesOne = selector => {
@@ -447,6 +553,7 @@
     const decoding = img.getAttribute("decoding");
     const fetchpriority = img.getAttribute("fetchpriority");
     const hasDimensions = img.hasAttribute("width") && img.hasAttribute("height");
+    const reserved = hasDimensions || spaceReserved(img);
     const issues = [];
     let lcpPreload = null;
     let lcpPreloadMismatch = null;
@@ -511,16 +618,19 @@
       s: "error",
       msg: 'Conflict: loading="lazy" + fetchpriority="high"'
     });
-    if (!hasDimensions) issues.push({
+    if (!reserved) issues.push({
       code: "missing-dimensions",
       s: "warning",
       msg: "Missing width/height attributes (CLS risk)"
     });
     if (img.hasAttribute("srcset") || img.hasAttribute("sizes")) issues.push(...srcsetSizesIssues(img, rect.width));
-    if (inPicture) img.parentElement.querySelectorAll("source").forEach(source => {
-      if (source.hasAttribute("srcset") || source.hasAttribute("sizes")) issues.push(...srcsetSizesIssues(source, rect.width));
-    });
-    if (!isModernFormat(format) && !inPicture && format !== "svg") issues.push({
+    if (inPicture) {
+      img.parentElement.querySelectorAll("source").forEach(source => {
+        if (source.hasAttribute("srcset") || source.hasAttribute("sizes")) issues.push(...srcsetSizesIssues(source, rect.width));
+      });
+      issues.push(...pictureIssues(img, format, fetchedFormats[i].read));
+    }
+    if (!isModernFormat(format) && !(inPicture && pictureHasModernSource(img)) && format !== "svg") issues.push({
       code: "no-modern-format",
       s: "info",
       msg: "No modern format detected (WebP / AVIF / JXL)"
@@ -536,6 +646,7 @@
       decoding: decoding ?? "(not set)",
       fetchpriority: fetchpriority ?? "(not set)",
       hasDimensions: hasDimensions,
+      reserved: reserved,
       hasSrcset: img.hasAttribute("srcset"),
       hasSizes: img.hasAttribute("sizes"),
       srcsetDescriptor: srcsetDescriptorOf(img),

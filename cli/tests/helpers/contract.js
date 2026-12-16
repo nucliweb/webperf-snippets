@@ -225,6 +225,50 @@ const SMALL_PAGES = (other) => ({
       '<img srcset="/f_auto,q_80/hero.png?i 600w, /f_auto,q_80/hero.png?j 1200w" sizes="200px" src="/hero.png?i" width="200" height="133" alt="">' +
       '<div style="height:2000px"></div><img srcset="/hero.png?k 600w, /hero.png?l 1200w" sizes="auto, 200px" loading="lazy" src="/hero.png?k" width="200" height="133" alt="">'
   ),
+  // The <source>s of a <picture>. /typed/ serves hero.png with the Content-Type of ?type=, so a file
+  // can be declared as one format and served as another
+  "/picture-type-mismatch": page(
+    "",
+    '<picture><source type="image/avif" srcset="/typed/hero.avif?type=image/jpeg"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  "/picture-type-ok": page("", '<picture><source type="image/avif" srcset="/typed/hero.avif?type=image/avif"><img src="/hero.png" width="200" height="133" alt=""></picture>'),
+  // A CDN picks the format from the Accept header: the type of the <source> cannot be wrong for it
+  "/picture-type-cdn": page(
+    "",
+    '<picture><source type="image/webp" srcset="/typed/upload/f_auto/hero?type=image/avif"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  // A file of another origin without CORS: its format cannot be read, so it is not judged
+  "/picture-type-cors": page("", `<picture><source type="image/avif" srcset="${other}/nocors.png"><img src="/hero.png" width="200" height="133" alt=""></picture>`),
+  "/picture-source-without-type": page(
+    "",
+    '<picture><source srcset="/hero.png?first"><source type="image/avif" srcset="/typed/hero.avif?type=image/avif"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  "/picture-duplicate": page(
+    "",
+    '<picture><source type="image/webp" srcset="/typed/hero.webp?type=image/webp"><source type="image/webp" srcset="/typed/other.webp?type=image/webp"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  "/picture-format-order": page(
+    "",
+    '<picture><source type="image/webp" srcset="/typed/hero.webp?type=image/webp"><source type="image/avif" srcset="/typed/hero.avif?type=image/avif"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  // Correct pictures: AVIF before WebP; JPEG XL before AVIF, whose order is not judged; art direction by media
+  "/picture-ok": page(
+    "",
+    '<picture><source type="image/avif" srcset="/typed/a.avif?type=image/avif"><source type="image/webp" srcset="/typed/a.webp?type=image/webp"><img src="/hero.png?a" width="200" height="133" alt=""></picture>' +
+      '<picture><source type="image/jxl" srcset="/typed/b.jxl?type=image/jxl"><source type="image/avif" srcset="/typed/b.avif?type=image/avif"><img src="/hero.png?b" width="200" height="133" alt=""></picture>' +
+      '<picture><source media="(min-width: 800px)" type="image/avif" srcset="/typed/c.avif?type=image/avif"><source type="image/avif" srcset="/typed/d.avif?type=image/avif"><img src="/hero.png?c" width="200" height="133" alt=""></picture>'
+  ),
+  // A <picture> used only for art direction, with no modern format, and one with an AVIF source
+  "/picture-no-modern": page("", '<picture><source media="(min-width: 5000px)" srcset="/hero.png?wide"><img src="/hero.png?narrow" width="200" height="133" alt=""></picture>'),
+  "/picture-modern": page("", '<picture><source media="(min-width: 5000px)" type="image/avif" srcset="/typed/w.avif?type=image/avif"><img src="/hero.png?narrow" width="200" height="133" alt=""></picture>'),
+  // The space of an image, reserved without width and height on the <img>: an aspect-ratio with a width,
+  // or the width and height of the <source> that gave it its file. An aspect-ratio alone reserves
+  // nothing, since the width of an image without a file is 0
+  "/dimensions-none": page("", '<img src="/hero.png?none" alt="">'),
+  "/dimensions-aspect-ratio": page("", '<img src="/hero.png?ratio" style="aspect-ratio:3/2;width:200px" alt="">'),
+  "/dimensions-aspect-ratio-height": page("", '<img src="/hero.png?ratio-height" style="aspect-ratio:3/2;height:120px" alt="">'),
+  "/dimensions-aspect-ratio-auto": page("", '<img src="/hero.png?ratio-auto" style="aspect-ratio:3/2;max-width:100%;height:auto" alt="">'),
+  "/dimensions-source": page("", '<picture><source srcset="/hero.png?source" width="600" height="400"><img src="/hero.png?img" alt=""></picture>'),
   // The LCP element is a CSS background, while a smaller <img> is in the viewport
   "/lcp-background": page("", '<div style="width:900px;height:500px;background:url(/hero.png) center/cover"></div><img src="/hero.png?small" width="40" height="30" alt="small">'),
   // An unused preload (its entry is hidden by the test), an unused preconnect and an unused dns-prefetch
@@ -564,6 +608,7 @@ export async function startContractServers() {
     // from the URL or the response, not how the browser decodes it
     if (path === "/hero.jxl") return send("image/jxl", png);
     if (path === "/image-avif") return send("image/avif", png);
+    if (path.startsWith("/typed/")) return send(new URLSearchParams(query).get("type") || "image/png", png);
     if (path === "/style.css") return send("text/css", "h1{color:#333}");
     if (path.endsWith(".js")) return send("application/javascript", "window.__app = true;");
     res.writeHead(404);

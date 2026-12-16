@@ -8,6 +8,7 @@ browserSupport:
 import snippet from '../../snippets/Media/Oversized-Images.js?raw'
 import { Snippet } from '../../components/Snippet'
 import { Callout } from '../../components/Callout'
+import { Demo } from '../../components/Demo'
 
 # Oversized images
 
@@ -66,6 +67,14 @@ Each oversized image has a `cause`, read from the `srcset` that gave it its file
 | `null` | The snippet cannot tell, as with `x` descriptors or a browser that reused a larger file from its cache | Compare the `srcset` with the slot |
 
 A `w` descriptor that is not the width of its file, such as a 1600px file declared as `400w`, gets `srcset-width-mismatch`: the browser picks that file for slots of the declared width, and the cause of the image cannot be told. [Image element audit](/Media/Image-Element-Audit#srcset-and-sizes) reports the markup errors of `srcset` and `sizes` that lead here.
+
+Pick a markup, then move the viewport width and the pixel density, to see which file the browser takes from the `srcset` and which one the slot needed:
+
+<Demo
+  src="/demos/srcset-candidate.html"
+  title="Interactive model of the file the browser picks from a srcset with w descriptors, for four versions of the markup, a viewport width and a pixel density, next to the file the slot needed"
+  caption="Pick a markup, move the viewport width and change the pixel density."
+/>
 
 For an undersized image, serve a file with at least the needed pixels, and add a `2x` candidate for high-density screens.
 

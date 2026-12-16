@@ -3,6 +3,7 @@ description: "Audits every img element against image performance practices: load
 browserSupport:
   - api.HTMLImageElement.currentSrc
 browserSupportReported:
+  - api.PerformanceResourceTiming.contentType
   - html.elements.img.loading
   - html.elements.img.decoding
   - html.elements.img.fetchpriority
@@ -26,8 +27,10 @@ Audits all `<img>` elements on the page against image performance best practices
 | Off-viewport image missing `loading="lazy"`             | Below-the-fold images             |
 | Off-viewport image with `fetchpriority="high"`          | Below-the-fold images             |
 | Conflicting `loading="lazy"` + `fetchpriority="high"`   | All images                        |
-| Missing `width` / `height` attributes                   | All images (CLS risk)             |
-| No modern format detected (WebP / AVIF / JXL)           | All images not inside `<picture>` |
+| Missing `width` / `height`, with no space reserved      | All images (CLS risk)             |
+| No modern format detected (WebP / AVIF / JXL)           | Images without a modern `<source>` |
+| `<source>` whose `type` is not the format of its file   | Images in a `<picture>`           |
+| `<source>`s that never apply, or in a costly order      | Images in a `<picture>`           |
 | LCP image without `<link rel="preload" as="image">`     | The LCP `<img>`                   |
 | `srcset` descriptors that are not `w` or `x`, or both   | Each `<img>` and its `<source>`s  |
 | `w` descriptors without `sizes` on a narrow image       | Each `<img>` and its `<source>`s  |
@@ -86,7 +89,7 @@ For maximum format coverage, wrap images in a `<picture>` element:
 ```
 
 <Callout type="info">
-The browser uses the first format it supports. Ordering from most to least optimised (JXL → AVIF → WebP → JPEG) ensures the best available format is served. CDN image services such as Cloudinary handle this automatically via the HTTP `Accept` header, so no `<source>` elements are needed.
+The browser uses the first `<source>` whose `media` matches and whose `type` it supports, and trusts the `type` without looking at the file. Ordering from most to least optimised (JXL → AVIF → WebP → JPEG) ensures the best available format is served. CDN image services such as Cloudinary handle this automatically via the HTTP `Accept` header, so no `<source>` elements are needed.
 </Callout>
 
 ### Snippet
@@ -131,7 +134,7 @@ The snippet takes the LCP candidate from the Largest Contentful Paint entry the 
 | `srcset`        | ✓ if `srcset` attribute is present                                      |
 | `sizes`         | ✓ if `sizes` attribute is present                                       |
 | `in <picture>`  | ✓ if the `<img>` is wrapped in a `<picture>` element                    |
-| `w/h`           | ✓ if both `width` and `height` are set · ⚠️ if missing (CLS risk)       |
+| `w/h`           | ✓ if the space of the image is reserved · ⚠️ if not (CLS risk)          |
 | `issues`        | ✅ no issues · 🔴 error · ⚠️ warning · ℹ️ info                          |
 
 #### Issues detected
@@ -144,7 +147,11 @@ The snippet takes the LCP candidate from the Largest Contentful Paint entry the 
 | Conflict: `loading="lazy"` + `fetchpriority="high"` | 🔴 Error   | Contradictory signals, browser ignores one or both                              |
 | In-viewport: `loading="lazy"`                       | ⚠️ Warning | Deferring a visible image delays its display                                     |
 | Off-viewport: no `loading="lazy"`                   | ⚠️ Warning | Image loads eagerly, consuming bandwidth before it is needed                     |
-| Missing `width`/`height`                            | ⚠️ Warning | No reserved space causes layout shift when the image loads (CLS)                 |
+| Missing `width`/`height`                            | ⚠️ Warning | No reserved space causes layout shift when the image loads (CLS). Not reported when the `<source>` that gave the image its file has them, or when the style has an `aspect-ratio` with a width or a height |
+| `<source>` type is not the format of its file       | 🔴 Error   | The browser picks the source for a format it does not get, as a JPEG declared as `image/jxl` |
+| `<source>` without `type` and `media` before others | ⚠️ Warning | The browser always picks it, so the `<source>`s after it never apply |
+| `<source>` with the `type` and `media` of an earlier one | ℹ️ Info | It never applies |
+| WebP `<source>` before an AVIF one                  | ℹ️ Info    | A browser that supports both takes WebP |
 | No modern format detected                           | ℹ️ Info    | Serving JPEG/PNG when WebP or AVIF would reduce file size by 25–50%              |
 | LCP image: no `<link rel="preload">`                | ℹ️ Info or ⚠️ Warning | Info when the image is in the HTML, where the browser finds it while parsing; a warning when it is requested after the HTML is parsed, as an image JavaScript inserts |
 | LCP image: a preload of another file                | ⚠️ Warning | The preload downloads a file no element shows, and the image downloads its own: two downloads |
@@ -177,15 +184,15 @@ The browser drops markup errors in `srcset` and `sizes` without a word and falls
 
 The browser takes the first `sizes` entry whose condition matches, so `(min-width: 1200px)` after `(min-width: 600px)` never applies. The snippet judges the order of single `(min-width)` and `(max-width)` conditions in the same unit and an entry after one without condition; it leaves other conditions alone. Lengths are checked by the browser itself (`CSS.supports`), so `calc()` and `auto` are accepted.
 
-The snippet reports `w` descriptors without `sizes` only when the image is narrower than 90% of the viewport: for an image as wide as the viewport, the `100vw` the browser assumes is right.
+The snippet reports `w` descriptors without `sizes` only when the image is narrower than 90% of the viewport: for an image as wide as the viewport, the `100vw` the browser assumes is right. The demo in [Fixing an oversized image](/Media/Oversized-Images#fixing-an-oversized-image) shows which file each of these mistakes makes the browser pick.
 
 #### Format detection
 
 The snippet detects image formats using two strategies in order of accuracy:
 
-##### 1. `Content-Type` response header (primary)
+##### 1. Content type of the response (primary)
 
-The snippet performs a `fetch` with `cache: "force-cache"` for each image. Since images are already loaded on the page, the browser serves the response from its HTTP cache, no new network requests are made. The `Content-Type` header reveals the actual format served, regardless of the URL.
+The snippet reads the content type the browser keeps for each file in Resource Timing (`contentType`), with no request of its own. Where the browser does not give it, for a file of another origin without CORS or in a browser without the field, the snippet performs a `fetch` with `cache: "force-cache"`: the image is already loaded, so the browser serves the response from its HTTP cache. The content type reveals the actual format served, regardless of the URL.
 
 This correctly handles CDNs that use automatic format negotiation (e.g. Cloudinary `f_auto`, DAM systems that respond based on the `Accept` header): a URL ending in `.jpg` may return `image/webp` or `image/avif`.
 
@@ -202,7 +209,9 @@ If the server does not send CORS headers, the fetch fails silently and the snipp
 
 `auto (cdn)` and `auto (cdn?)` are treated as modern formats and do not trigger the "no modern format" info note.
 
-Images inside a `<picture>` element are exempt from the format check: `currentSrc` already reflects the URL the browser selected.
+An image inside a `<picture>` with a `<source>` of a modern format (by its `type`, or by the URL of its `srcset`) is exempt from the format check: the `<picture>` already offers that format to the browsers that support it. A `<picture>` used only for art direction, with `media` and no modern format, is checked like any image.
+
+The `type` of the `<source>` that gave the image its file is compared with the format of the response. It is not compared when the format is guessed from the URL (another origin without CORS), nor for a URL whose format a CDN picks, which serves each browser a format it accepts. The order of the `<source>`s is judged only among AVIF, WebP and JPEG or PNG, for the same `media`: whether JPEG XL or AVIF compresses an image better depends on the image.
 
 #### `fetchpriority="low"` on off-viewport images
 
