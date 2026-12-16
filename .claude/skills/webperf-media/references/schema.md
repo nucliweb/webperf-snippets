@@ -1713,7 +1713,7 @@ Each issue names its image in `target`, except `lcp-not-img` and `images-without
 | `eager-off-viewport` | warning | An image outside the viewport without `loading="lazy"` |
 | `high-priority-off-viewport` | error | An image outside the viewport with `fetchpriority="high"` |
 | `lazy-and-high-priority` | error | An image with both `loading="lazy"` and `fetchpriority="high"` |
-| `missing-dimensions` | warning | An image without `width` and `height` |
+| `missing-dimensions` | warning | An image without `width` and `height`, unless its space is reserved another way: the `<source>` that gave it its file has them, or its style has an `aspect-ratio` with a width or a height |
 | `no-modern-format` | info | An image that is not WebP, AVIF, JPEG XL or SVG, unless its `<picture>` has a `<source>` of a modern format |
 | `picture-type-mismatch` | error | The `type` of the `<source>` that gave the image its file is not the format of the response, such as a JPEG declared as `image/jxl`. Not judged when the format cannot be read (another origin without CORS) or a CDN picks it (`auto (cdn)`) |
 | `picture-source-without-type` | warning | A `<source>` without `type` and `media` before other `<source>`s: the browser always picks it, so the ones after it never apply |
