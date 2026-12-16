@@ -5,6 +5,7 @@
   "corsLimitedAnalysis": false,
   "details": {
     "totalImages": 4,
+    "withoutSrc": 0,
     "formatGuessedCount": 0,
     "inViewport": 2,
     "offViewport": 2,

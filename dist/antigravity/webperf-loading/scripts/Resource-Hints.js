@@ -84,6 +84,15 @@
     if (!lastSegment.includes(".")) return "auto (cdn?)";
     return "unknown";
   }
+  function withoutHash(url) {
+    try {
+      const parsed = new URL(url, location.href);
+      parsed.hash = "";
+      return parsed.href;
+    } catch {
+      return url;
+    }
+  }
   function mediaExcludesViewport(media) {
     if (!media) return false;
     try {
@@ -358,15 +367,6 @@
       return new URL(url, location.href).origin;
     } catch {
       return "";
-    }
-  };
-  const withoutHash = url => {
-    try {
-      const parsed = new URL(url, location.href);
-      parsed.hash = "";
-      return parsed.href;
-    } catch {
-      return url;
     }
   };
   const modeOfCrossorigin = crossorigin => crossorigin && crossorigin !== "use-credentials" ? "anonymous" : "include";

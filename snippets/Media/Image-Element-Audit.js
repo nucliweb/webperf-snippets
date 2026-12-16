@@ -19,6 +19,14 @@
   }
   // @end-shared ownRequestUrl
 
+  // @shared isOwnRequest
+  // True for the Resource Timing entry of a request a snippet made with ownRequestUrl: the page
+  // did not make it, so no snippet counts it.
+  function isOwnRequest(entry) {
+    return entry.name.endsWith("#webperf-snippets");
+  }
+  // @end-shared isOwnRequest
+
   // @shared isInViewport
   // Whether el has a size and some of it is inside the viewport
   function isInViewport(el) {
@@ -147,33 +155,189 @@
     return url.split("/").pop()?.split("?")[0]?.slice(0, 40) || url.slice(-40);
   }
 
-  // @shared normalizeUrl
-  // The absolute URL of url, relative to the page, to compare it with the URL of an entry
-  function normalizeUrl(url) {
+  // @shared withoutHash
+  // The absolute URL of url without its fragment, to compare a hint, an element and a Resource Timing
+  // entry that point at the same file
+  function withoutHash(url) {
     try {
-      return new URL(url, location.origin).href;
+      const parsed = new URL(url, location.href);
+      parsed.hash = "";
+      return parsed.href;
     } catch {
       return url;
     }
   }
-  // @end-shared normalizeUrl
+  // @end-shared withoutHash
 
-  function findPreloadForLcp(img, preloads) {
-    const src = normalizeUrl(img.currentSrc || img.src || "");
-    return (
-      preloads.find((link) => {
-        const href = link.getAttribute("href");
-        const imagesrcset = link.getAttribute("imagesrcset") || "";
-        if (href && normalizeUrl(href) === src) return true;
-        if (imagesrcset) {
-          return imagesrcset
-            .split(",")
-            .map((s) => normalizeUrl(s.trim().split(/\s+/)[0]))
-            .includes(src);
+  // @shared mediaExcludesViewport
+  // True when the media query of a hint does not match this viewport, or cannot be parsed: a
+  // preload for another viewport is conditional, not unused
+  function mediaExcludesViewport(media) {
+    if (!media) return false;
+    try {
+      return !window.matchMedia(media).matches;
+    } catch {
+      return true;
+    }
+  }
+  // @end-shared mediaExcludesViewport
+
+  // @shared parseSrcset
+  // The candidates of a srcset or an imagesrcset, { url, descriptor }, split as the browser splits
+  // them: a URL runs to the first whitespace and may hold commas (a CDN path such as f_auto,q_auto),
+  // and a comma ends the descriptors of a candidate unless it is inside parentheses.
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) {
+        url = url.replace(/,+$/, "");
+      } else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++;
+          else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
         }
-        return false;
-      }) ?? null
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({ url, descriptor });
+    }
+    return candidates;
+  }
+  // @end-shared parseSrcset
+
+  // @shared imagePreloadUse
+  // Whether the page uses an image preload. The preload downloads its file whether anything uses it
+  // or not, so its Resource Timing entry proves nothing: it is used when its URL, or a candidate of
+  // its imagesrcset, is the file an <img> shows (currentSrc), a poster, an <input type="image">, an
+  // SVG <image>, or a url() of the computed style of an element or of its ::before or ::after. An
+  // <img> that has not picked its file yet, such as an off-screen lazy one, counts every candidate of
+  // its src, its srcset and the <source>s of its <picture>. Returns a function of (href, imagesrcset)
+  // that answers true, false, or null when it cannot tell: the page has more elements than the
+  // maxElements whose styles it reads, or the preload has no URL.
+  function imagePreloadUse(maxElements = 5000) {
+    const key = (url) => {
+      try {
+        const parsed = new URL(url, document.baseURI);
+        return parsed.origin + parsed.pathname + parsed.search;
+      } catch {
+        return null;
+      }
+    };
+    const collect = (urls, url) => {
+      const k = url ? key(url) : null;
+      if (k) urls.add(k);
+    };
+    let elementUrls = null;
+    let styleUrls = null;
+    let stylesComplete = true;
+
+    const readElements = () => {
+      const urls = new Set();
+      document.querySelectorAll("img").forEach((img) => {
+        if (img.complete && img.currentSrc) return collect(urls, img.currentSrc);
+        collect(urls, img.getAttribute("src"));
+        parseSrcset(img.getAttribute("srcset")).forEach((c) => collect(urls, c.url));
+        if (img.parentElement?.tagName === "PICTURE") {
+          img.parentElement.querySelectorAll("source").forEach((source) => parseSrcset(source.getAttribute("srcset")).forEach((c) => collect(urls, c.url)));
+        }
+      });
+      document.querySelectorAll("video[poster]").forEach((video) => collect(urls, video.getAttribute("poster")));
+      document.querySelectorAll('input[type="image"][src]').forEach((input) => collect(urls, input.getAttribute("src")));
+      document.querySelectorAll("image").forEach((image) => collect(urls, image.getAttribute("href") || image.getAttribute("xlink:href")));
+      return urls;
+    };
+
+    const readStyles = () => {
+      const urls = new Set();
+      const elements = document.querySelectorAll("*");
+      stylesComplete = elements.length <= maxElements;
+      const properties = ["background-image", "mask-image", "border-image-source", "list-style-image", "content"];
+      for (let i = 0; i < Math.min(elements.length, maxElements); i++) {
+        for (const pseudo of [null, "::before", "::after"]) {
+          const style = getComputedStyle(elements[i], pseudo);
+          for (const property of properties) {
+            const value = style.getPropertyValue(property);
+            if (!value.includes("url(")) continue;
+            for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) collect(urls, match[2]);
+          }
+        }
+      }
+      return urls;
+    };
+
+    return (href, imagesrcset) => {
+      const wanted = [href, ...parseSrcset(imagesrcset).map((c) => c.url)].filter(Boolean).map(key).filter(Boolean);
+      if (wanted.length === 0) return null;
+      elementUrls ||= readElements();
+      if (wanted.some((url) => elementUrls.has(url))) return true;
+      styleUrls ||= readStyles();
+      if (wanted.some((url) => styleUrls.has(url))) return true;
+      return stylesComplete ? false : null;
+    };
+  }
+  // @end-shared imagePreloadUse
+
+  const preloadUrls = (link) =>
+    [link.getAttribute("href"), ...parseSrcset(link.getAttribute("imagesrcset")).map((c) => c.url)].filter(Boolean).map(withoutHash);
+
+  // What the image preloads of the page mean for the LCP image. match: a preload whose href, or a
+  // candidate of its imagesrcset, is the file the image shows. mismatchUrl, when none matches: the
+  // file a preload downloaded on this viewport that no element of the page shows, so the image was
+  // a second download. A preload for another viewport, one the browser skipped (by its type), one
+  // another element uses, or one that cannot be judged on a page too large to check is neither.
+  function findPreloadForLcp(img, preloads) {
+    const src = withoutHash(img.currentSrc || img.src || "");
+    const match = preloads.find((link) => preloadUrls(link).includes(src)) ?? null;
+    if (match) return { match, mismatchUrl: null };
+    const downloaded = new Set(
+      performance
+        .getEntriesByType("resource")
+        .filter((e) => !isOwnRequest(e))
+        .map((e) => withoutHash(e.name))
     );
+    const used = imagePreloadUse();
+    for (const link of preloads) {
+      if (mediaExcludesViewport(link.getAttribute("media"))) continue;
+      const url = preloadUrls(link).find((u) => downloaded.has(u));
+      if (url && used(link.getAttribute("href"), link.getAttribute("imagesrcset")) === false) return { match: null, mismatchUrl: url };
+    }
+    return { match: null, mismatchUrl: null };
+  }
+
+  // The sizes the browser used to pick the file of an image: that of the <source> of its <picture>
+  // whose srcset holds the file, or its own
+  function sizesOfImage(img) {
+    const src = withoutHash(img.currentSrc || "");
+    if (img.parentElement?.tagName === "PICTURE") {
+      const source = Array.from(img.parentElement.querySelectorAll("source")).find((s) =>
+        parseSrcset(s.getAttribute("srcset")).some((c) => withoutHash(c.url) === src)
+      );
+      if (source) return source.getAttribute("sizes");
+    }
+    return img.getAttribute("sizes");
+  }
+  const sameSizes = (a, b) => (a || "").trim().replace(/\s+/g, " ").toLowerCase() === (b || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+  // Whether the browser requested the image after it parsed the HTML. The preload scanner finds an
+  // <img> of the HTML while the document is parsed, so a later request is an image that JavaScript
+  // inserted or filled in, which only a preload makes the browser find early. null when the image
+  // has no Resource Timing entry.
+  function requestedAfterParsing(img) {
+    const navigation = performance.getEntriesByType("navigation")[0];
+    const src = withoutHash(img.currentSrc || img.src || "");
+    const entry = performance.getEntriesByType("resource").find((e) => !isOwnRequest(e) && withoutHash(e.name) === src);
+    if (!navigation || !entry) return null;
+    return entry.startTime > navigation.domInteractive;
   }
 
   const images = Array.from(document.querySelectorAll("img"));
@@ -253,6 +417,7 @@
 
     const issues = [];
     let lcpPreload = null;
+    let lcpPreloadMismatch = null;
 
     if (isLcp) {
       if (fetchpriority !== "high")
@@ -261,11 +426,32 @@
         issues.push({ code: "lcp-lazy", s: "error", msg: 'Remove loading="lazy" from the LCP image' });
       if (decoding !== "sync")
         issues.push({ code: "lcp-not-decoding-sync", s: "warning", msg: 'Consider decoding="sync" for the LCP image' });
-      lcpPreload = findPreloadForLcp(img, imagePreloads);
-      if (!lcpPreload)
-        issues.push({ code: "lcp-not-preloaded", s: "warning", msg: 'LCP image has no <link rel="preload" as="image">' });
-      else if (lcpPreload.getAttribute("fetchpriority") !== "high")
-        issues.push({ code: "lcp-preload-no-fetchpriority", s: "info", msg: 'LCP image preload is missing fetchpriority="high"' });
+      const preload = findPreloadForLcp(img, imagePreloads);
+      lcpPreload = preload.match;
+      lcpPreloadMismatch = preload.mismatchUrl;
+      if (lcpPreloadMismatch) {
+        issues.push({
+          code: "lcp-preload-mismatch",
+          s: "warning",
+          msg: `The preload downloads ${lcpPreloadMismatch}, which no element shows, and the LCP image loads another file: two downloads. Preload the file the image shows (the source a <picture> picks), or remove the preload`,
+        });
+      } else if (!lcpPreload) {
+        // A preload helps an image the browser finds late; one in the HTML is found while it is parsed
+        issues.push(
+          requestedAfterParsing(img)
+            ? { code: "lcp-not-preloaded", s: "warning", msg: 'LCP image has no <link rel="preload" as="image">, and the browser requested it after parsing the HTML, as an image JavaScript inserts' }
+            : { code: "lcp-not-preloaded", s: "info", msg: 'LCP image has no <link rel="preload" as="image">; it is requested while the HTML is parsed, so fetchpriority="high" matters more than a preload' }
+        );
+      } else {
+        if (lcpPreload.getAttribute("fetchpriority") !== "high")
+          issues.push({ code: "lcp-preload-no-fetchpriority", s: "info", msg: 'LCP image preload is missing fetchpriority="high"' });
+        if (lcpPreload.hasAttribute("imagesrcset") && !sameSizes(lcpPreload.getAttribute("imagesizes"), sizesOfImage(img)))
+          issues.push({
+            code: "lcp-preload-sizes-mismatch",
+            s: "info",
+            msg: `The imagesizes of the preload ("${lcpPreload.getAttribute("imagesizes") || ""}") differs from the sizes of the image ("${sizesOfImage(img) || ""}"): on some viewports they pick different files, and the image downloads twice`,
+          });
+      }
     } else if (inViewport) {
       if (loading === "lazy")
         issues.push({ code: "lazy-in-viewport", s: "warning", msg: 'Remove loading="lazy" (image is above the fold)' });
@@ -301,6 +487,7 @@
       inPicture,
       dimensions: `${Math.round(rect.width)}×${Math.round(rect.height)}`,
       lcpPreload,
+      lcpPreloadMismatch,
       issues,
     };
   });
@@ -337,7 +524,9 @@
       ? lcp.lcpPreload.getAttribute("fetchpriority") === "high"
         ? "✅ found (fetchpriority=high)"
         : "⚠️ found (no fetchpriority=high)"
-      : "⚠️ not found";
+      : lcp.lcpPreloadMismatch
+        ? `⚠️ another file is preloaded (${lcp.lcpPreloadMismatch})`
+        : "⚠️ not found";
     console.log("");
     console.log("%cLCP Candidate", "font-weight: bold;");
     console.log(`   fetchpriority : ${fpOk ? "✅" : "⚠️"} ${lcp.fetchpriority}`);
@@ -466,6 +655,8 @@
             fetchpriority: lcpData.fetchpriority,
             loading: lcpData.loading,
             preloaded: !!lcpData.lcpPreload,
+            // The file a preload downloaded that no element shows, when the LCP image has no preload of its own
+            preloadMismatch: lcpData.lcpPreloadMismatch,
           }
         : null,
     },

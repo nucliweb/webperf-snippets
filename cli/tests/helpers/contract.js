@@ -169,6 +169,32 @@ const SMALL_PAGES = (other) => ({
   "/lcp-text": page("", '<h1 style="font-size:90px;margin:0">A large heading is the largest paint</h1><img src="/hero.png" width="40" height="30" alt="small">'),
   // The LCP element is the image
   "/lcp-image": page("", '<h1 style="margin:0">Title</h1><img src="/hero.png" width="600" height="400" alt="hero">'),
+  // The LCP image and an image preload: of another URL, which downloads a second file; of the same
+  // URL; through imagesrcset; used by another element; and of a type the browser skips
+  "/lcp-preload-mismatch": page('<link rel="preload" as="image" href="/hero.png?preloaded">', '<img src="/hero.png" width="600" height="400" alt="hero">'),
+  "/lcp-preload-match": page('<link rel="preload" as="image" href="/hero.png">', '<img src="/hero.png" width="600" height="400" alt="hero">'),
+  "/lcp-preload-srcset": page(
+    '<link rel="preload" as="image" imagesrcset="/hero.png?w=600 600w, /hero.png?w=1200 1200w" imagesizes="600px">',
+    '<img src="/hero.png?w=600" srcset="/hero.png?w=600 600w, /hero.png?w=1200 1200w" sizes="600px" width="600" height="400" alt="hero">'
+  ),
+  "/lcp-preload-other-image": page(
+    '<link rel="preload" as="image" href="/hero.png?bg">',
+    '<div style="width:100px;height:50px;background:url(/hero.png?bg) center/cover"></div><img src="/hero.png" width="600" height="400" alt="hero">'
+  ),
+  "/lcp-preload-unsupported-type": page(
+    '<link rel="preload" as="image" href="/hero.png?unsupported" type="image/x-unsupported">',
+    '<img src="/hero.png" width="600" height="400" alt="hero">'
+  ),
+  // The preload and the image pick the same file here with a different sizes, and maybe not on another viewport
+  "/lcp-preload-sizes": page(
+    '<link rel="preload" as="image" imagesrcset="/hero.png?s=600 600w, /hero.png?s=1200 1200w" imagesizes="50vw">',
+    '<img src="/hero.png?s=600" srcset="/hero.png?s=600 600w, /hero.png?s=1200 1200w" sizes="600px" width="600" height="400" alt="hero">'
+  ),
+  // The LCP image is inserted by JavaScript once the HTML is parsed, so the browser finds it late
+  "/lcp-late": page(
+    "",
+    '<h1 style="margin:0;font-size:16px">late</h1><script>document.addEventListener("DOMContentLoaded", () => { const img = new Image(600, 400); img.alt = "hero"; img.src = "/hero.png?late"; document.body.append(img); });</script>'
+  ),
   // The LCP element is a CSS background, while a smaller <img> is in the viewport
   "/lcp-background": page("", '<div style="width:900px;height:500px;background:url(/hero.png) center/cover"></div><img src="/hero.png?small" width="40" height="30" alt="small">'),
   // An unused preload (its entry is hidden by the test), an unused preconnect and an unused dns-prefetch

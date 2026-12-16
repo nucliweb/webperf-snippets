@@ -5,18 +5,20 @@
   "corsLimitedAnalysis": false,
   "details": {
     "totalImages": 90,
+    "withoutSrc": 0,
     "formatGuessedCount": 0,
     "inViewport": 11,
     "offViewport": 79,
     "totalErrors": 1,
-    "totalWarnings": 46,
-    "totalInfos": 90,
+    "totalWarnings": 45,
+    "totalInfos": 91,
     "lcpCandidate": {
       "selector": "div.c0:nth-of-type(2) > img",
       "format": "png",
       "fetchpriority": "(not set)",
       "loading": "(not set)",
-      "preloaded": false
+      "preloaded": false,
+      "preloadMismatch": null
     }
   },
   "items": [
@@ -46,8 +48,8 @@
         },
         {
           "code": "lcp-not-preloaded",
-          "severity": "warning",
-          "message": "LCP image has no <link rel=\"preload\" as=\"image\">"
+          "severity": "info",
+          "message": "LCP image has no <link rel=\"preload\" as=\"image\">; it is requested while the HTML is parsed, so fetchpriority=\"high\" matters more than a preload"
         },
         {
           "code": "no-modern-format",
@@ -1321,8 +1323,8 @@
     },
     {
       "code": "lcp-not-preloaded",
-      "severity": "warning",
-      "message": "hero.png: LCP image has no <link rel=\"preload\" as=\"image\">",
+      "severity": "info",
+      "message": "hero.png: LCP image has no <link rel=\"preload\" as=\"image\">; it is requested while the HTML is parsed, so fetchpriority=\"high\" matters more than a preload",
       "target": "http://127.0.0.1:8000/hero.png?i0"
     },
     {

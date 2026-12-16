@@ -1204,7 +1204,8 @@ Returns buffered long tasks immediately. Ongoing tracking continues. `items` lis
       "format": "avif",
       "fetchpriority": "high",
       "loading": "(not set)",
-      "preloaded": true
+      "preloaded": true,
+      "preloadMismatch": null
     }
   },
   "items": [
@@ -1698,8 +1699,10 @@ Each issue names its image in `target`, except `lcp-not-img` and `images-without
 | `lcp-no-fetchpriority` | error | The LCP image has no `fetchpriority="high"` |
 | `lcp-lazy` | error | The LCP image has `loading="lazy"` |
 | `lcp-not-decoding-sync` | warning | The LCP image has no `decoding="sync"` |
-| `lcp-not-preloaded` | warning | The LCP image has no `<link rel="preload" as="image">` |
+| `lcp-not-preloaded` | info or warning | The LCP image has no `<link rel="preload" as="image">`; a warning when the browser requested it after parsing the HTML (`startTime` after `domInteractive`), as an image JavaScript inserts |
+| `lcp-preload-mismatch` | warning | No preload matches the LCP image, and an image preload downloaded a file that no element shows (`details.lcpCandidate.preloadMismatch`): two downloads. Preloads for another viewport, skipped by their `type` or used by another element are left out |
 | `lcp-preload-no-fetchpriority` | info | The preload of the LCP image has no `fetchpriority="high"` |
+| `lcp-preload-sizes-mismatch` | info | The preload of the LCP image uses `imagesrcset` with an `imagesizes` different from the `sizes` of the image (or of the `<source>` it picked) |
 | `lazy-in-viewport` | warning | An image in the viewport with `loading="lazy"` |
 | `eager-off-viewport` | warning | An image outside the viewport without `loading="lazy"` |
 | `high-priority-off-viewport` | error | An image outside the viewport with `fetchpriority="high"` |
