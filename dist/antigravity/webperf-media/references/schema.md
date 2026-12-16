@@ -1714,7 +1714,11 @@ Each issue names its image in `target`, except `lcp-not-img` and `images-without
 | `high-priority-off-viewport` | error | An image outside the viewport with `fetchpriority="high"` |
 | `lazy-and-high-priority` | error | An image with both `loading="lazy"` and `fetchpriority="high"` |
 | `missing-dimensions` | warning | An image without `width` and `height` |
-| `no-modern-format` | info | An image that is not WebP, AVIF, JPEG XL or SVG, outside a `<picture>` |
+| `no-modern-format` | info | An image that is not WebP, AVIF, JPEG XL or SVG, unless its `<picture>` has a `<source>` of a modern format |
+| `picture-type-mismatch` | error | The `type` of the `<source>` that gave the image its file is not the format of the response, such as a JPEG declared as `image/jxl`. Not judged when the format cannot be read (another origin without CORS) or a CDN picks it (`auto (cdn)`) |
+| `picture-source-without-type` | warning | A `<source>` without `type` and `media` before other `<source>`s: the browser always picks it, so the ones after it never apply |
+| `picture-duplicate-source` | info | A `<source>` with the `type` and `media` of an earlier one: it never applies |
+| `picture-format-order` | info | A `<source>` of a format that compresses less before one that compresses more, for the same `media` (WebP before AVIF, JPEG or PNG before either); JPEG XL is not ranked |
 | `images-without-src` | info | One or more `<img>` without `src` or `srcset`, which JavaScript fills in later; one issue for all of them |
 
 ### Oversized-Images
