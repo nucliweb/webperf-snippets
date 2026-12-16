@@ -95,17 +95,26 @@
     return [ "avif", "webp", "jxl", "auto (cdn)", "auto (cdn?)" ].includes(format);
   }
   let formatGuessedCount = 0;
+  function formatOfContentType(contentType) {
+    const type = (contentType || "").split(";")[0].trim().toLowerCase();
+    return [ "avif", "webp", "jxl", "png", "gif", "svg" ].find(f => type.includes(f)) ?? (type.includes("jpeg") ? "jpg" : null);
+  }
+  const typeByUrl = new Map(performance.getEntriesByType("resource").filter(e => !isOwnRequest(e)).map(e => [ e.name, e.contentType ]));
   async function fetchFormat(url) {
     if (!url) return {
       format: detectFormat(url),
       read: false
     };
+    const known = formatOfContentType(typeByUrl.get(url));
+    if (known) return {
+      format: known,
+      read: true
+    };
     try {
       const res = await fetch(ownRequestUrl(url), {
         cache: "force-cache"
       });
-      const ct = res.headers.get("content-type")?.split(";")[0]?.trim() || "";
-      const format = [ "avif", "webp", "jxl", "png", "gif", "svg" ].find(f => ct.includes(f)) ?? (ct.includes("jpeg") ? "jpg" : null);
+      const format = formatOfContentType(res.headers.get("content-type"));
       if (format) return {
         format: format,
         read: true
@@ -391,6 +400,14 @@
     }
     return img;
   }
+  function spaceReserved(img) {
+    const picked = srcsetElement(img);
+    if (picked.localName === "source" && picked.hasAttribute("width") && picked.hasAttribute("height")) return true;
+    if (!/\d/.test(getComputedStyle(img).aspectRatio)) return false;
+    const computed = img.computedStyleMap?.();
+    if (!computed) return true;
+    return [ "width", "height" ].some(property => String(computed.get(property)) !== "auto");
+  }
   function srcsetDescriptorOf(img) {
     const el = srcsetElement(img);
     if (!el.getAttribute("srcset")) return null;
@@ -536,6 +553,7 @@
     const decoding = img.getAttribute("decoding");
     const fetchpriority = img.getAttribute("fetchpriority");
     const hasDimensions = img.hasAttribute("width") && img.hasAttribute("height");
+    const reserved = hasDimensions || spaceReserved(img);
     const issues = [];
     let lcpPreload = null;
     let lcpPreloadMismatch = null;
@@ -600,7 +618,7 @@
       s: "error",
       msg: 'Conflict: loading="lazy" + fetchpriority="high"'
     });
-    if (!hasDimensions) issues.push({
+    if (!reserved) issues.push({
       code: "missing-dimensions",
       s: "warning",
       msg: "Missing width/height attributes (CLS risk)"
@@ -628,6 +646,7 @@
       decoding: decoding ?? "(not set)",
       fetchpriority: fetchpriority ?? "(not set)",
       hasDimensions: hasDimensions,
+      reserved: reserved,
       hasSrcset: img.hasAttribute("srcset"),
       hasSizes: img.hasAttribute("sizes"),
       srcsetDescriptor: srcsetDescriptorOf(img),

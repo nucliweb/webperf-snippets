@@ -18047,13 +18047,30 @@ Audits every img element against image performance practices: loading strategy, 
   // guessed from the URL instead
   let formatGuessedCount = 0;
 
-  // The format of an image and whether it was read from the response (read), or guessed from its URL
+  // The image format a content type names, or null
+  function formatOfContentType(contentType) {
+    const type = (contentType || "").split(";")[0].trim().toLowerCase();
+    return ["avif", "webp", "jxl", "png", "gif", "svg"].find((f) => type.includes(f)) ?? (type.includes("jpeg") ? "jpg" : null);
+  }
+
+  // The content type of each file the page loaded, which the browser keeps in Resource Timing. It is
+  // empty for a file of another origin without CORS, and missing in the browsers without the field.
+  const typeByUrl = new Map(
+    performance
+      .getEntriesByType("resource")
+      .filter((e) => !isOwnRequest(e))
+      .map((e) => [e.name, e.contentType])
+  );
+
+  // The format of an image and whether it was read from the response (read), or guessed from its URL.
+  // The content type the browser already has comes first; the file is requested only without it.
   async function fetchFormat(url) {
     if (!url) return { format: detectFormat(url), read: false };
+    const known = formatOfContentType(typeByUrl.get(url));
+    if (known) return { format: known, read: true };
     try {
       const res = await fetch(ownRequestUrl(url), { cache: "force-cache" });
-      const ct = res.headers.get("content-type")?.split(";")[0]?.trim() || "";
-      const format = ["avif", "webp", "jxl", "png", "gif", "svg"].find((f) => ct.includes(f)) ?? (ct.includes("jpeg") ? "jpg" : null);
+      const format = formatOfContentType(res.headers.get("content-type"));
       if (format) return { format, read: true };
     } catch {
       formatGuessedCount++;
@@ -18407,6 +18424,19 @@ Audits every img element against image performance practices: loading strategy, 
   }
   // @end-shared srcsetElement
 
+  // Whether the space of an image is reserved before its file arrives, without width and height on the
+  // <img>: the <source> that gave it its file has them, or its style has an aspect-ratio with a width
+  // or a height. An aspect-ratio alone reserves nothing, since an image without a file is 0 wide.
+  // Without computedStyleMap a width cannot be told from auto, and the image is taken as reserved.
+  function spaceReserved(img) {
+    const picked = srcsetElement(img);
+    if (picked.localName === "source" && picked.hasAttribute("width") && picked.hasAttribute("height")) return true;
+    if (!/\d/.test(getComputedStyle(img).aspectRatio)) return false;
+    const computed = img.computedStyleMap?.();
+    if (!computed) return true;
+    return ["width", "height"].some((property) => String(computed.get(property)) !== "auto");
+  }
+
   // "w" or "x" when the srcset that gave the image its file uses one kind of descriptor, null otherwise
   function srcsetDescriptorOf(img) {
     const el = srcsetElement(img);
@@ -18522,10 +18552,9 @@ Audits every img element against image performance practices: loading strategy, 
   const { candidate: lcpCandidate, nonImageTag } = await findLcpCandidate(images);
   const imagePreloads = Array.from(document.querySelectorAll('link[rel="preload"][as="image"]'));
 
-  // Fetch actual formats from Content-Type headers in parallel.
-  // Uses the browser cache (force-cache) so already-loaded images
-  // don't trigger new network requests. Falls back to URL detection
-  // if the server does not expose CORS headers.
+  // The format of each image, from the content type the browser has in Resource Timing. Without it,
+  // a fetch reads the Content-Type header from the HTTP cache (force-cache), and the URL is the last
+  // resort when the server does not expose CORS headers.
   const fetchedFormats = await Promise.all(withSrc.map((img) => fetchFormat(img.currentSrc || img.src)));
   const formats = fetchedFormats.map((f) => f.format);
 
@@ -18575,6 +18604,7 @@ Audits every img element against image performance practices: loading strategy, 
     const decoding = img.getAttribute("decoding");
     const fetchpriority = img.getAttribute("fetchpriority");
     const hasDimensions = img.hasAttribute("width") && img.hasAttribute("height");
+    const reserved = hasDimensions || spaceReserved(img);
 
     const issues = [];
     let lcpPreload = null;
@@ -18624,7 +18654,7 @@ Audits every img element against image performance practices: loading strategy, 
     if (loading === "lazy" && fetchpriority === "high")
       issues.push({ code: "lazy-and-high-priority", s: "error", msg: 'Conflict: loading="lazy" + fetchpriority="high"' });
 
-    if (!hasDimensions)
+    if (!reserved)
       issues.push({ code: "missing-dimensions", s: "warning", msg: "Missing width/height attributes (CLS risk)" });
 
     if (img.hasAttribute("srcset") || img.hasAttribute("sizes")) issues.push(...srcsetSizesIssues(img, rect.width));
@@ -18652,6 +18682,7 @@ Audits every img element against image performance practices: loading strategy, 
       decoding: decoding ?? "(not set)",
       fetchpriority: fetchpriority ?? "(not set)",
       hasDimensions,
+      reserved,
       hasSrcset: img.hasAttribute("srcset"),
       hasSizes: img.hasAttribute("sizes"),
       srcsetDescriptor: srcsetDescriptorOf(img),
@@ -18725,7 +18756,7 @@ Audits every img element against image performance practices: loading strategy, 
       srcset: r.hasSrcset ? "✓" : "",
       sizes: r.hasSizes ? "✓" : "",
       "in <picture>": r.inPicture ? "✓" : "",
-      "w/h": r.hasDimensions ? "✓" : "⚠️",
+      "w/h": r.reserved ? "✓" : "⚠️",
       issues:
         r.issues.length === 0
           ? "✅"

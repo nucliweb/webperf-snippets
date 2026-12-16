@@ -261,6 +261,14 @@ const SMALL_PAGES = (other) => ({
   // A <picture> used only for art direction, with no modern format, and one with an AVIF source
   "/picture-no-modern": page("", '<picture><source media="(min-width: 5000px)" srcset="/hero.png?wide"><img src="/hero.png?narrow" width="200" height="133" alt=""></picture>'),
   "/picture-modern": page("", '<picture><source media="(min-width: 5000px)" type="image/avif" srcset="/typed/w.avif?type=image/avif"><img src="/hero.png?narrow" width="200" height="133" alt=""></picture>'),
+  // The space of an image, reserved without width and height on the <img>: an aspect-ratio with a width,
+  // or the width and height of the <source> that gave it its file. An aspect-ratio alone reserves
+  // nothing, since the width of an image without a file is 0
+  "/dimensions-none": page("", '<img src="/hero.png?none" alt="">'),
+  "/dimensions-aspect-ratio": page("", '<img src="/hero.png?ratio" style="aspect-ratio:3/2;width:200px" alt="">'),
+  "/dimensions-aspect-ratio-height": page("", '<img src="/hero.png?ratio-height" style="aspect-ratio:3/2;height:120px" alt="">'),
+  "/dimensions-aspect-ratio-auto": page("", '<img src="/hero.png?ratio-auto" style="aspect-ratio:3/2;max-width:100%;height:auto" alt="">'),
+  "/dimensions-source": page("", '<picture><source srcset="/hero.png?source" width="600" height="400"><img src="/hero.png?img" alt=""></picture>'),
   // The LCP element is a CSS background, while a smaller <img> is in the viewport
   "/lcp-background": page("", '<div style="width:900px;height:500px;background:url(/hero.png) center/cover"></div><img src="/hero.png?small" width="40" height="30" alt="small">'),
   // An unused preload (its entry is hidden by the test), an unused preconnect and an unused dns-prefetch
