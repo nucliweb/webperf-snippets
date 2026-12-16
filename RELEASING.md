@@ -87,6 +87,30 @@ curl -s "https://registry.modelcontextprotocol.io/v0/servers/io.github.nucliweb%
 
 The registry answers with the new version and `isLatest: true`. The zip link of the extension page takes its version from `extension/manifest.json`, so it links to the new zip once Vercel deploys `main`. The Status page of the item in the Developer Dashboard says when the store has published the new version.
 
+## The GitHub Action
+
+The Action lives in [`nucliweb/webperf-snippets-action`](https://github.com/nucliweb/webperf-snippets-action), with its own versions and changelog. It runs the latest 1.x of the CLI, so a release of the CLI reaches it without a release of the Action. A change that needs both, such as an input that passes a new flag, is two pull requests: the CLI first, released, and then the Action. `.github/actions/webperf-snippets` in this repository runs `@v1` and is not released.
+
+To release the Action, in its repository:
+
+1. A pull request moves `Unreleased` to the new version in `CHANGELOG.md`.
+2. Once it is merged, a release on the merge commit, with the notes of that version:
+
+   ```bash
+   gh release create v<version> --target <merge-commit> --title v<version> --notes-file notes.md --repo nucliweb/webperf-snippets-action
+   ```
+
+3. `v1` moves to the same commit, so the workflows that use `@v1` get it:
+
+   ```bash
+   git tag -fa v1 <merge-commit> -m "v1: latest v1.x.y, now v<version>"
+   git push -f origin v1
+   ```
+
+4. The Marketplace lists a release when "Publish this Action to the GitHub Marketplace" is checked in its edit page, which neither the API nor `gh` can do.
+
+A change that breaks a workflow that uses `@v1` is a `v2`, with its own tag: `v1` stays where it is.
+
 ## When a publication fails halfway
 
 - **A download from GitHub releases answers 504**, as the bundle of CodeQL or `mcp-publisher` can: rerun the failed job. The download of `mcp-publisher` already retries a few times. A run of the default setup of CodeQL cannot be rerun; it runs again with the next push to the branch, and on `main` after the merge.

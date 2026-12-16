@@ -117,7 +117,7 @@ npx webperf-snippets https://example.com --workflow audit
 npx webperf-snippets https://example.com --budget-lcp 2500 --budget-cls 0.1
 ```
 
-The `core-web-vitals`, `audit`, `loading` and `interaction` workflows chain several snippets in one run. A composite GitHub Action (`nucliweb/webperf-snippets/.github/actions/webperf-snippets`) wraps the CLI for CI, with budgets and a Markdown output ready to post as a pull request comment.
+The `core-web-vitals`, `audit`, `loading` and `interaction` workflows chain several snippets in one run. The GitHub Action [`nucliweb/webperf-snippets-action`](https://github.com/nucliweb/webperf-snippets-action) runs the CLI in CI: it compares the preview deploy of a pull request with production in the same run, checks budgets and keeps one comment on the pull request.
 
 The CLI is published to npm as [`webperf-snippets`](https://www.npmjs.com/package/webperf-snippets). See the [CLI documentation](https://webperf-snippets.net/CLI) and [`cli/README.md`](./cli/README.md) for installation, usage and CI integration.
 

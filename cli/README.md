@@ -631,58 +631,51 @@ GitHub Actions, fail the PR if LCP exceeds 2.5s:
 
 ### GitHub Action
 
-The repository ships a composite action that installs the CLI and Chromium, runs a workflow and exposes the result as markdown, so any repository can gate on performance budgets without extra setup:
+[`nucliweb/webperf-snippets-action`](https://github.com/nucliweb/webperf-snippets-action), in the GitHub Marketplace, installs the CLI and Chromium on the runner, runs a workflow and keeps one comment on the pull request, updated on each run. With `baseline`, it measures the preview deploy and production in the same run, and the comment says in its first line whether the page got slower.
+
+Vercel and Netlify report a `deployment_status` when a preview is ready. This workflow measures each preview against the same path in production:
 
 ```yaml
+name: Performance
+
+on: deployment_status
+
 jobs:
-  webperf:
+  perf:
+    if: github.event.deployment_status.state == 'success' && !contains(github.event.deployment.environment, 'Production')
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
     steps:
-      - uses: nucliweb/webperf-snippets/.github/actions/webperf-snippets@main
-        id: webperf
+      - uses: nucliweb/webperf-snippets-action@v1
         with:
-          url: https://staging.example.com
-          budget-lcp: 2500
-          fail-on-budget: "false"
-
-      - uses: actions/github-script@v7
-        env:
-          BODY: ${{ steps.webperf.outputs.markdown }}
-        with:
-          script: |
-            await github.rest.issues.createComment({
-              ...context.repo,
-              issue_number: context.issue.number,
-              body: process.env.BODY,
-            });
-
-      - if: steps.webperf.outputs.exit-code != '0'
-        run: exit 1
+          url: ${{ github.event.deployment_status.environment_url }}
+          baseline: https://example.com
+          comment: true
 ```
 
-| Input            | Default             | Description                                                                                  |
-| ---------------- | ------------------- | -------------------------------------------------------------------------------------------- |
-| `url`            | required            | URL to measure.                                                                              |
-| `workflow`       | `core-web-vitals`   | Workflow to run: `core-web-vitals`, `loading`, `audit` or `interaction`.                                    |
-| `budget-lcp`     | `auto`              | LCP budget in ms. `auto` is `2500` with `core-web-vitals` and no budget with the other workflows. An empty value disables the check. |
-| `budget-fcp`     |                     | FCP budget in ms, for `loading`.                                                              |
-| `budget-ttfb`    |                     | TTFB budget in ms, for `loading` or `audit`.                                                  |
-| `budget-cls`     | `auto`              | CLS budget. `auto` is `0.1` with `core-web-vitals` and no budget with the other workflows. An empty value disables the check. |
-| `budget-inp`     |                     | INP budget in ms, for `interaction` with a click or a key press.                             |
-| `fail-on`        |                     | The issues that make the CLI exit with `1`, as `--fail-on`: `error`, `warning` or `never`. Empty leaves the default of the CLI, `error`. |
-| `fail-on-budget` | `true`              | Fail the step when a budget is exceeded or a snippet errors. Use `"false"` to read `exit-code` and decide yourself. |
-| `cli-version`    | `latest`            | Version of the `webperf-snippets` npm package to run.                                        |
+The comment opens with the verdict, and the report is folded below it:
 
-| Output      | Description                                                                          |
-| ----------- | ------------------------------------------------------------------------------------ |
-| `markdown`  | The results as markdown. Also written to the job summary.                            |
-| `exit-code` | Exit code of the CLI: `0` passed, `1` budget exceeded or a snippet errored, `2` usage error. |
+```markdown
+## WebPerf Results — https://preview-123.example.com/blog
+**❌ Regressed against https://example.com/blog: LCP ▲ +380ms (+18%)**
+```
 
-The markdown includes text taken from the measured page, so pass it to other steps through an environment variable (`env:` and `process.env`) as above, never by interpolating `${{ steps.webperf.outputs.markdown }}` inside a script. With `fail-on-budget: "false"` the action step always succeeds, which lets later steps post the comment before the job fails. Without `permissions: pull-requests: write` the comment step cannot post on a pull request.
+The name of the production environment depends on the provider and the project: check the `environment` of a deployment of your repository and adjust the `if`. Without a baseline, the budgets decide:
 
-LCP, CLS and INP vary by 15 to 30% on shared runners; prefer the deterministic `audit` workflow for a gate, or generous budgets.
+```yaml
+- uses: nucliweb/webperf-snippets-action@v1
+  with:
+    url: https://staging.example.com
+    budget-lcp: 2500
+    comment: true
+```
+
+The [README of the Action](https://github.com/nucliweb/webperf-snippets-action#readme) lists every input and output: the budgets, `fail-on`, `fail-on-regression`, `runs`, `comment-key` and `cli-version`, and the `markdown`, `exit-code` and `report` outputs. The `markdown` output carries text taken from the measured page: pass it to another step through `env:`, never by interpolating `${{ steps.<id>.outputs.markdown }}` inside a script.
+
+The path `nucliweb/webperf-snippets/.github/actions/webperf-snippets@main` runs the same Action with the budgets, `fail-on`, `fail-on-budget` and `cli-version`, and without `baseline` or `comment`.
+
+LCP, CLS and INP vary by 15 to 30% on shared runners. A baseline measures both pages on the same runner with alternating runs, so a slow runner moves both alike; for a gate on budgets alone, prefer the deterministic `audit` workflow or generous budgets.
 
 ## Publishing
 
