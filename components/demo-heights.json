@@ -59,6 +59,10 @@
     "mobile": 1204,
     "desktop": 912
   },
+  "srcset-candidate.html": {
+    "mobile": 1407,
+    "desktop": 994
+  },
   "third-party-ranking.html": {
     "mobile": 1680,
     "desktop": 976
