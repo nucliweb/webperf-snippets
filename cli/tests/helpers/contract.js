@@ -195,6 +195,36 @@ const SMALL_PAGES = (other) => ({
     "",
     '<h1 style="margin:0;font-size:16px">late</h1><script>document.addEventListener("DOMContentLoaded", () => { const img = new Image(600, 400); img.alt = "hero"; img.src = "/hero.png?late"; document.body.append(img); });</script>'
   ),
+  // Markup errors of srcset and sizes, one image each, and an image with correct markup in each form
+  "/srcset-px": page("", '<img srcset="/hero.png?a 600px, /hero.png?b 1200px" src="/hero.png" width="200" height="133" alt="">'),
+  "/srcset-mixed": page("", '<img srcset="/hero.png?a 600w, /hero.png?b 2x" sizes="200px" src="/hero.png" width="200" height="133" alt="">'),
+  "/srcset-w-no-sizes": page("", '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" src="/hero.png" style="width:200px" width="200" height="133" alt="">'),
+  "/srcset-w-no-sizes-full": page("<style>body{margin:0}</style>", '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" src="/hero.png" style="width:100vw;height:auto" width="1200" height="800" alt="">'),
+  "/sizes-w-units": page("", '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 600px) 600w, 300px" src="/hero.png" width="200" height="133" alt="">'),
+  "/sizes-percent": page("", '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="50%" src="/hero.png" width="200" height="133" alt="">'),
+  "/sizes-x": page("", '<img srcset="/hero.png?a 1x, /hero.png?b 2x" sizes="200px" src="/hero.png" width="200" height="133" alt="">'),
+  "/sizes-unreachable": page(
+    "",
+    '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 600px) 100vw, (min-width: 1200px) 50vw, 100vw" src="/hero.png" width="200" height="133" alt="">'
+  ),
+  "/sizes-after-default": page(
+    "",
+    '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 600px) 100vw, 600px, (max-width: 400px) 50vw" src="/hero.png" width="200" height="133" alt="">'
+  ),
+  "/sizes-picture": page(
+    "",
+    '<picture><source type="image/avif" srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 600px) 100vw, (min-width: 1200px) 50vw, 100vw">' +
+      '<img srcset="/hero.png?c 600w, /hero.png?d 1200w" sizes="200px" src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  "/srcset-valid": page(
+    "",
+    '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 1200px) 50vw, (min-width: 600px) 80vw, 100vw" src="/hero.png" width="200" height="133" alt="">' +
+      '<img srcset="/hero.png?c 1x, /hero.png?d 2x" src="/hero.png?c" width="200" height="133" alt="">' +
+      '<img srcset="/hero.png?e 600w, /hero.png?f 1200w" sizes="calc(100vw - 2rem)" src="/hero.png?e" width="200" height="133" alt="">' +
+      '<img srcset="/hero.png?g 600w, /hero.png?h 1200w" sizes="(max-width: 400px) 50vw, (max-width: 600px) 100vw, 300px" src="/hero.png?g" width="200" height="133" alt="">' +
+      '<img srcset="/f_auto,q_80/hero.png?i 600w, /f_auto,q_80/hero.png?j 1200w" sizes="200px" src="/hero.png?i" width="200" height="133" alt="">' +
+      '<div style="height:2000px"></div><img srcset="/hero.png?k 600w, /hero.png?l 1200w" sizes="auto, 200px" loading="lazy" src="/hero.png?k" width="200" height="133" alt="">'
+  ),
   // The LCP element is a CSS background, while a smaller <img> is in the viewport
   "/lcp-background": page("", '<div style="width:900px;height:500px;background:url(/hero.png) center/cover"></div><img src="/hero.png?small" width="40" height="30" alt="small">'),
   // An unused preload (its entry is hidden by the test), an unused preconnect and an unused dns-prefetch
@@ -528,7 +558,8 @@ export async function startContractServers() {
     if (path === "/behaviors") return send("text/html", BEHAVIORS_PAGE(query));
     if (path === "/heavy") return send("text/html", HEAVY_PAGE(otherUrl));
     if (path === "/frame") return send("text/html", "<p>frame</p>");
-    if (path === "/hero.png") return send("image/png", png);
+    // Also under a path with the transformations of a CDN, which hold commas (/f_auto,q_80/hero.png)
+    if (path === "/hero.png" || path.endsWith("/hero.png")) return send("image/png", png);
     // The same bytes under the type of another format: the tests check what the snippets read
     // from the URL or the response, not how the browser decodes it
     if (path === "/hero.jxl") return send("image/jxl", png);

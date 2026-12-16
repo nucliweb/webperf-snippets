@@ -255,6 +255,144 @@
     if (!navigation || !entry) return null;
     return entry.startTime > navigation.domInteractive;
   }
+  function parseSizes(sizes) {
+    const entries = [];
+    let depth = 0;
+    let current = "";
+    for (const ch of sizes || "") {
+      if (ch === "(") depth++; else if (ch === ")") depth = Math.max(0, depth - 1);
+      if (ch === "," && depth === 0) {
+        entries.push(current);
+        current = "";
+      } else current += ch;
+    }
+    entries.push(current);
+    return entries.map(e => e.trim()).filter(Boolean).map(entry => {
+      if (entry.endsWith(")")) {
+        let level = 0;
+        let open = entry.length - 1;
+        for (;open >= 0; open--) if (entry[open] === ")") level++; else if (entry[open] === "(" && --level === 0) break;
+        let start = open;
+        while (start > 0 && /[\w-]/.test(entry[start - 1])) start--;
+        return start < open ? {
+          condition: entry.slice(0, start).trim(),
+          size: entry.slice(start)
+        } : {
+          condition: entry,
+          size: ""
+        };
+      }
+      const at = entry.search(/\S+$/);
+      return {
+        condition: entry.slice(0, at).trim(),
+        size: entry.slice(at)
+      };
+    });
+  }
+  const validSize = size => size === "auto" || /^([\d.]|(calc|min|max|clamp)\()/i.test(size) && !size.includes("%") && window.CSS.supports("width", size);
+  function simpleCondition(condition) {
+    const match = condition.match(/^\(\s*(min|max)-width\s*:\s*(\d*\.?\d+)(px|em|rem)\s*\)$/i);
+    return match ? {
+      kind: match[1].toLowerCase(),
+      value: Number(match[2]),
+      unit: match[3].toLowerCase()
+    } : null;
+  }
+  function unreachableSize(entries) {
+    const valid = entries.filter(e => validSize(e.size));
+    for (let i = 0; i < valid.length; i++) {
+      const later = valid[i];
+      const laterCondition = simpleCondition(later.condition);
+      for (let j = 0; j < i; j++) {
+        const earlier = valid[j];
+        if (!earlier.condition && earlier.size !== "auto") return {
+          entry: later,
+          because: earlier
+        };
+        const earlierCondition = simpleCondition(earlier.condition);
+        if (earlierCondition && laterCondition && earlierCondition.kind === laterCondition.kind && earlierCondition.unit === laterCondition.unit && (earlierCondition.kind === "min" ? earlierCondition.value <= laterCondition.value : earlierCondition.value >= laterCondition.value)) return {
+          entry: later,
+          because: earlier
+        };
+      }
+    }
+    return null;
+  }
+  function srcsetDescriptors(srcset) {
+    const kinds = new Set;
+    const invalid = [];
+    parseSrcset(srcset).forEach(candidate => {
+      const tokens = candidate.descriptor.split(/\s+/).filter(Boolean);
+      const w = tokens.filter(t => /^\d+w$/.test(t)).length;
+      const x = tokens.filter(t => /^(\d+\.?\d*|\.\d+)x$/.test(t)).length;
+      const h = tokens.filter(t => /^\d+h$/.test(t)).length;
+      if (tokens.length !== w + x + h || w > 1 || x > 1 || w && x || h && !w) invalid.push(candidate); else kinds.add(w ? "w" : "x");
+    });
+    return {
+      kinds: kinds,
+      invalid: invalid
+    };
+  }
+  const elementLabel = el => el.localName === "source" ? `<source${el.getAttribute("type") ? ` type="${el.getAttribute("type")}"` : ""}${el.getAttribute("media") ? ` media="${el.getAttribute("media")}"` : ""}>` : "<img>";
+  const quoteSize = e => `"${[ e.condition, e.size ].filter(Boolean).join(" ")}"`;
+  function srcsetSizesIssues(el, renderedWidth) {
+    const issues = [];
+    const label = elementLabel(el);
+    const srcset = el.getAttribute("srcset");
+    const sizes = el.getAttribute("sizes");
+    const {kinds: kinds, invalid: invalid} = srcsetDescriptors(srcset);
+    if (invalid.length > 0) issues.push({
+      code: "srcset-invalid-descriptor",
+      s: "error",
+      msg: `${label} srcset: ${invalid.map(c => `"${c.descriptor}"`).join(", ")} ${invalid.length === 1 ? "is not a w or x descriptor" : "are not w or x descriptors"}, so the browser drops ${invalid.length === 1 ? "that candidate" : "those candidates"}`
+    });
+    if (kinds.size > 1) issues.push({
+      code: "srcset-mixed-descriptors",
+      s: "error",
+      msg: `${label} srcset mixes w and x descriptors (a candidate without one counts as 1x): use w descriptors with sizes, or x descriptors alone`
+    });
+    const onlyW = kinds.size === 1 && kinds.has("w");
+    if (onlyW && sizes === null && renderedWidth > 0 && renderedWidth < window.innerWidth * 0.9) issues.push({
+      code: "srcset-w-without-sizes",
+      s: "warning",
+      msg: `${label} has w descriptors and no sizes, so the browser picks a file for 100vw (${window.innerWidth}px) while the image renders at ${Math.round(renderedWidth)}px: add sizes`
+    });
+    if (sizes !== null) {
+      const entries = parseSizes(sizes);
+      const bad = entries.filter(e => !validSize(e.size));
+      if (bad.length > 0) issues.push({
+        code: "sizes-invalid-length",
+        s: "error",
+        msg: `${label} sizes: ${bad.map(quoteSize).join(", ")} ${bad.length === 1 ? "does not end in" : "do not end in"} a CSS length (px, vw, em, calc()), so the browser skips ${bad.length === 1 ? "that entry" : "those entries"}`
+      });
+      if (!kinds.has("w") && invalid.length === 0) issues.push({
+        code: "sizes-without-w-descriptors",
+        s: "info",
+        msg: `${label} has sizes and no w descriptors in its srcset, so sizes has no effect`
+      });
+      const unreachable = unreachableSize(entries);
+      if (unreachable) issues.push({
+        code: "sizes-unreachable-condition",
+        s: "warning",
+        msg: `${label} sizes: ${quoteSize(unreachable.entry)} is never used, because the browser takes the first entry that matches and ${quoteSize(unreachable.because)} before it matches first`
+      });
+    }
+    return issues;
+  }
+  function srcsetElement(img) {
+    if (img.parentElement?.tagName === "PICTURE") {
+      const src = withoutHash(img.currentSrc || "");
+      const source = Array.from(img.parentElement.querySelectorAll("source")).find(s => parseSrcset(s.getAttribute("srcset")).some(c => withoutHash(c.url) === src));
+      if (source) return source;
+    }
+    return img;
+  }
+  function srcsetDescriptorOf(img) {
+    const el = srcsetElement(img);
+    if (!el.getAttribute("srcset")) return null;
+    const {kinds: kinds} = srcsetDescriptors(el.getAttribute("srcset"));
+    return kinds.size === 1 ? [ ...kinds ][0] : null;
+  }
   const images = Array.from(document.querySelectorAll("img"));
   if (images.length === 0) {
     return {
@@ -378,6 +516,10 @@
       s: "warning",
       msg: "Missing width/height attributes (CLS risk)"
     });
+    if (img.hasAttribute("srcset") || img.hasAttribute("sizes")) issues.push(...srcsetSizesIssues(img, rect.width));
+    if (inPicture) img.parentElement.querySelectorAll("source").forEach(source => {
+      if (source.hasAttribute("srcset") || source.hasAttribute("sizes")) issues.push(...srcsetSizesIssues(source, rect.width));
+    });
     if (!isModernFormat(format) && !inPicture && format !== "svg") issues.push({
       code: "no-modern-format",
       s: "info",
@@ -396,6 +538,7 @@
       hasDimensions: hasDimensions,
       hasSrcset: img.hasAttribute("srcset"),
       hasSizes: img.hasAttribute("sizes"),
+      srcsetDescriptor: srcsetDescriptorOf(img),
       inPicture: inPicture,
       dimensions: `${Math.round(rect.width)}×${Math.round(rect.height)}`,
       lcpPreload: lcpPreload,
@@ -467,6 +610,7 @@
       hasDimensions: r.hasDimensions,
       hasSrcset: r.hasSrcset,
       hasSizes: r.hasSizes,
+      srcsetDescriptor: r.srcsetDescriptor,
       inPicture: r.inPicture,
       issues: r.issues.map(i => ({
         code: i.code,

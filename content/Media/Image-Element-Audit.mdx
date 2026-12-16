@@ -29,6 +29,9 @@ Audits all `<img>` elements on the page against image performance best practices
 | Missing `width` / `height` attributes                   | All images (CLS risk)             |
 | No modern format detected (WebP / AVIF / JXL)           | All images not inside `<picture>` |
 | LCP image without `<link rel="preload" as="image">`     | The LCP `<img>`                   |
+| `srcset` descriptors that are not `w` or `x`, or both   | Each `<img>` and its `<source>`s  |
+| `w` descriptors without `sizes` on a narrow image       | Each `<img>` and its `<source>`s  |
+| `sizes` entries that are not lengths or never apply     | Each `<img>` and its `<source>`s  |
 | Image preload of another file than the LCP image shows | The LCP `<img>`                   |
 | LCP preload `imagesizes` different from `sizes`        | The LCP `<img>`                   |
 
@@ -146,7 +149,35 @@ The snippet takes the LCP candidate from the Largest Contentful Paint entry the 
 | LCP image: no `<link rel="preload">`                | ℹ️ Info or ⚠️ Warning | Info when the image is in the HTML, where the browser finds it while parsing; a warning when it is requested after the HTML is parsed, as an image JavaScript inserts |
 | LCP image: a preload of another file                | ⚠️ Warning | The preload downloads a file no element shows, and the image downloads its own: two downloads |
 | LCP image preload: `imagesizes` differs from `sizes` | ℹ️ Info    | On some viewports the preload and the image pick different candidates of the `srcset`, and the image downloads twice |
+| `srcset` descriptor that is not `w` or `x` (`600px`) | 🔴 Error   | The browser drops that candidate |
+| `srcset` with `w` and `x` descriptors               | 🔴 Error   | The browser cannot pick by width and by density at once |
+| `sizes` entry that is not a length (`600w`, `50%`)  | 🔴 Error   | The browser skips that entry |
+| `w` descriptors without `sizes` on a narrow image   | ⚠️ Warning | The browser assumes `100vw` and downloads a file for the full viewport |
+| `sizes` entry that never applies                    | ⚠️ Warning | An earlier entry always matches first, so the image gets that width |
+| `sizes` without `w` descriptors                     | ℹ️ Info    | `sizes` has no effect with `x` descriptors |
 | LCP image preload: no `fetchpriority="high"`        | ℹ️ Info    | Preload without a priority hint may be deprioritised relative to other resources |
+
+#### `srcset` and `sizes`
+
+The browser drops markup errors in `srcset` and `sizes` without a word and falls back to another file, so the page still shows an image, only a heavier one. The snippet reads the `srcset` and `sizes` of each `<img>` and of the `<source>`s of its `<picture>`, and each issue names the element. Each image returns `srcsetDescriptor`: `w` or `x` for the `srcset` that gave it its file, or `null`.
+
+```html
+<!-- ❌ sizes with w units, srcset with px descriptors, and conditions in an order that never reaches the second -->
+<img
+  srcset="image-600.jpg 600px, image-1200.jpg 1200px"
+  sizes="(min-width: 600px) 600w, (min-width: 1200px) 1200w"
+  src="image-600.jpg" width="600" height="400" alt="..." />
+
+<!-- ✅ w descriptors, and sizes from the widest condition down, with a default at the end -->
+<img
+  srcset="image-600.jpg 600w, image-1200.jpg 1200w"
+  sizes="(min-width: 1200px) 1200px, (min-width: 600px) 600px, 100vw"
+  src="image-600.jpg" width="600" height="400" alt="..." />
+```
+
+The browser takes the first `sizes` entry whose condition matches, so `(min-width: 1200px)` after `(min-width: 600px)` never applies. The snippet judges the order of single `(min-width)` and `(max-width)` conditions in the same unit and an entry after one without condition; it leaves other conditions alone. Lengths are checked by the browser itself (`CSS.supports`), so `calc()` and `auto` are accepted.
+
+The snippet reports `w` descriptors without `sizes` only when the image is narrower than 90% of the viewport: for an image as wide as the viewport, the `100vw` the browser assumes is right.
 
 #### Format detection
 
