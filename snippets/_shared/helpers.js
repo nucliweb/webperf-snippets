@@ -458,6 +458,21 @@ function imagePreloadUse(maxElements = 5000) {
 }
 // @end-shared imagePreloadUse
 
+// @shared srcsetElement
+// The element whose srcset gave an image its file: the <source> of its <picture> whose srcset holds
+// the currentSrc of the image, or the <img> itself
+function srcsetElement(img) {
+  if (img.parentElement?.tagName === "PICTURE") {
+    const src = withoutHash(img.currentSrc || "");
+    const source = Array.from(img.parentElement.querySelectorAll("source")).find((s) =>
+      parseSrcset(s.getAttribute("srcset")).some((c) => withoutHash(c.url) === src)
+    );
+    if (source) return source;
+  }
+  return img;
+}
+// @end-shared srcsetElement
+
 // @shared hiddenBefore
 // Whether the page was hidden before `time`, a startTime: it loaded in a background tab, or the user
 // switched to another tab before it painted. A paint nobody saw is not the metric, and web-vitals does

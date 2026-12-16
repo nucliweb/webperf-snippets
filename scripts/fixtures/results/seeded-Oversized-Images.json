@@ -30,7 +30,9 @@
       "transferBytes": 30473,
       "wastedBytes": 0,
       "hasSrcset": false,
-      "hasSizes": false
+      "hasSizes": false,
+      "cause": null,
+      "declaredWidth": null
     },
     {
       "selector": "img:nth-of-type(2)",
@@ -47,7 +49,9 @@
       "transferBytes": 30473,
       "wastedBytes": 0,
       "hasSrcset": false,
-      "hasSizes": false
+      "hasSizes": false,
+      "cause": null,
+      "declaredWidth": null
     },
     {
       "selector": "img:nth-of-type(3)",
@@ -64,7 +68,9 @@
       "transferBytes": 30473,
       "wastedBytes": 0,
       "hasSrcset": false,
-      "hasSizes": false
+      "hasSizes": false,
+      "cause": null,
+      "declaredWidth": null
     }
   ],
   "issues": [

@@ -481,8 +481,9 @@
     return issues;
   }
 
-  // The element whose srcset gave the image its file: the <source> of its <picture> that holds its
-  // currentSrc, or the <img>
+  // @shared srcsetElement
+  // The element whose srcset gave an image its file: the <source> of its <picture> whose srcset holds
+  // the currentSrc of the image, or the <img> itself
   function srcsetElement(img) {
     if (img.parentElement?.tagName === "PICTURE") {
       const src = withoutHash(img.currentSrc || "");
@@ -493,6 +494,7 @@
     }
     return img;
   }
+  // @end-shared srcsetElement
 
   // "w" or "x" when the srcset that gave the image its file uses one kind of descriptor, null otherwise
   function srcsetDescriptorOf(img) {

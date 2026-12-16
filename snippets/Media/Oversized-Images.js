@@ -27,6 +27,68 @@
   }
   // @end-shared isOwnRequest
 
+  // @shared withoutHash
+  // The absolute URL of url without its fragment, to compare a hint, an element and a Resource Timing
+  // entry that point at the same file
+  function withoutHash(url) {
+    try {
+      const parsed = new URL(url, location.href);
+      parsed.hash = "";
+      return parsed.href;
+    } catch {
+      return url;
+    }
+  }
+  // @end-shared withoutHash
+
+  // @shared parseSrcset
+  // The candidates of a srcset or an imagesrcset, { url, descriptor }, split as the browser splits
+  // them: a URL runs to the first whitespace and may hold commas (a CDN path such as f_auto,q_auto),
+  // and a comma ends the descriptors of a candidate unless it is inside parentheses.
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) {
+        url = url.replace(/,+$/, "");
+      } else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++;
+          else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({ url, descriptor });
+    }
+    return candidates;
+  }
+  // @end-shared parseSrcset
+
+  // @shared srcsetElement
+  // The element whose srcset gave an image its file: the <source> of its <picture> whose srcset holds
+  // the currentSrc of the image, or the <img> itself
+  function srcsetElement(img) {
+    if (img.parentElement?.tagName === "PICTURE") {
+      const src = withoutHash(img.currentSrc || "");
+      const source = Array.from(img.parentElement.querySelectorAll("source")).find((s) =>
+        parseSrcset(s.getAttribute("srcset")).some((c) => withoutHash(c.url) === src)
+      );
+      if (source) return source;
+    }
+    return img;
+  }
+  // @end-shared srcsetElement
+
   const OVERSIZED_RATIO = 1.5; // file has at least 1.5x the pixels it needs on each axis
   const UNDERSIZED_RATIO = 0.9; // file has less than 90% of the pixels it needs
   const SEVERE_OVERSIZED = 2;
@@ -131,6 +193,53 @@
     return { sx, sy }; // fill
   }
 
+  // What the srcset that gave an image its file says about that file: its w descriptor (null with x
+  // descriptors or none), the w of every candidate, whether that srcset has sizes, and whether the
+  // descriptor is more than 10% off the real width of the file, which makes the browser pick it for
+  // the wrong slots. null when the image has no srcset.
+  function srcsetFacts(img, url, fileWidth) {
+    const el = srcsetElement(img);
+    const srcset = el.getAttribute("srcset");
+    if (!srcset) return null;
+    const candidates = parseSrcset(srcset);
+    const widthOf = (c) => {
+      const match = c.descriptor.match(/^(\d+)w$/);
+      return match ? Number(match[1]) : null;
+    };
+    const picked = candidates.find((c) => withoutHash(c.url) === withoutHash(url));
+    const width = picked ? widthOf(picked) : null;
+    return {
+      width,
+      widths: candidates.map(widthOf).filter((w) => w !== null),
+      hasSizes: el.hasAttribute("sizes"),
+      mismatch: width !== null && Math.abs(width - fileWidth) / fileWidth > 0.1,
+    };
+  }
+
+  // Why an image is oversized. With w descriptors, naturalWidth is the width of the file divided by
+  // its density, which is the width the browser resolved from sizes as long as the descriptor is the
+  // width of the file: declaredWidth. null, with a cause of null, when it cannot be told.
+  function causeOf(facts, img, renderedWidth, neededWidth) {
+    if (!facts) return { cause: "no-srcset", declaredWidth: null, text: "One file for every size: add a srcset with smaller widths" };
+    if (facts.width === null || facts.mismatch) return { cause: null, declaredWidth: null, text: null };
+    const declaredWidth = Math.round(img.naturalWidth);
+    if (!facts.hasSizes)
+      return {
+        cause: "srcset-without-sizes",
+        declaredWidth,
+        text: `The srcset has w descriptors and no sizes, so the browser assumes 100vw (${declaredWidth}px) for an image that renders at ${renderedWidth}px: add sizes`,
+      };
+    if (declaredWidth >= OVERSIZED_RATIO * renderedWidth)
+      return { cause: "sizes-too-large", declaredWidth, text: `sizes declares ${declaredWidth}px, the image renders at ${renderedWidth}px: make sizes match the layout` };
+    if (!facts.widths.some((w) => w < facts.width && w >= neededWidth))
+      return {
+        cause: "no-smaller-candidate",
+        declaredWidth,
+        text: `The srcset has no file between the ${neededWidth}px needed and the ${facts.width}w picked: add a smaller width`,
+      };
+    return { cause: null, declaredWidth, text: null };
+  }
+
   const images = Array.from(document.querySelectorAll("img"));
   let skippedHidden = 0;
   let skippedNotLoaded = 0;
@@ -154,6 +263,9 @@
   );
 
   const flagged = [];
+  // The cause of each oversized item, in words for its issue
+  const causeTexts = new Map();
+  const widthMismatches = [];
   let checked = 0;
   let wastedPixels = 0;
   const wastedBytesByUrl = new Map();
@@ -167,6 +279,9 @@
     const boxW = rect.width - px(style.paddingLeft) - px(style.paddingRight) - px(style.borderLeftWidth) - px(style.borderRightWidth);
     const boxH = rect.height - px(style.paddingTop) - px(style.paddingBottom) - px(style.borderTopWidth) - px(style.borderBottomWidth);
     if (boxW <= 0 || boxH <= 0) return;
+
+    const facts = srcsetFacts(img, url, file.width);
+    if (facts?.mismatch && !widthMismatches.some((m) => m.url === url)) widthMismatches.push({ url, descriptor: facts.width, fileWidth: file.width });
 
     const { sx, sy } = scaleOf(img, boxW, boxH, file.width, file.height);
     const neededWidth = Math.round(file.width * sx * dpr);
@@ -187,7 +302,10 @@
     wastedPixels += wasted;
     if (wastedBytes !== null) wastedBytesByUrl.set(url, Math.max(wastedBytesByUrl.get(url) ?? 0, wastedBytes));
 
-    flagged.push({
+    const { cause, declaredWidth, text } =
+      verdict === "oversized" ? causeOf(facts, img, Math.round(boxW), neededWidth) : { cause: null, declaredWidth: null, text: null };
+
+    const item = {
       selector: uniqueSelector(img),
       url: clippedUrl(url),
       verdict,
@@ -203,7 +321,11 @@
       wastedBytes,
       hasSrcset: img.hasAttribute("srcset"),
       hasSizes: img.hasAttribute("sizes"),
-    });
+      cause,
+      declaredWidth,
+    };
+    if (text) causeTexts.set(item, text);
+    flagged.push(item);
   });
 
   // Most waste first; undersized images (no waste) follow, the blurriest first
@@ -222,7 +344,7 @@
       return {
         code: "oversized",
         severity: f.ratio >= SEVERE_OVERSIZED ? "warning" : "info",
-        message: `${fileName(f.url)}: ${size} file for a ${shown} slot at ${dpr}x (${f.ratio}x too large${kb})`,
+        message: `${fileName(f.url)}: ${size} file for a ${shown} slot at ${dpr}x (${f.ratio}x too large${kb})${causeTexts.has(f) ? `. ${causeTexts.get(f)}` : ""}`,
         target: f.url,
       };
     }
@@ -232,6 +354,17 @@
       message: `${fileName(f.url)}: ${size} file for a ${shown} slot at ${dpr}x (blurry, needs ${round2(1 / f.ratio)}x more pixels)`,
       target: f.url,
     };
+  });
+
+  // A w descriptor that is not the width of its file: the browser picks the file for slots of the
+  // declared width, so a larger file reaches small slots, and the cause of an oversized image cannot be told
+  widthMismatches.forEach((m) => {
+    issues.push({
+      code: "srcset-width-mismatch",
+      severity: "warning",
+      message: `${fileName(clippedUrl(m.url))}: the srcset declares it as ${m.descriptor}w and the file is ${m.fileWidth}px wide, so the browser picks it for slots of the wrong width`,
+      target: clippedUrl(m.url),
+    });
   });
 
   const items = flagged.slice(0, MAX_ITEMS);

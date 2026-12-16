@@ -1237,7 +1237,7 @@ Returns buffered long tasks immediately. Ongoing tracking continues. `items` lis
 
 #### Oversized-Images (async)
 
-Compares the pixels of each loaded image file with the pixels drawn (rendered size times `devicePixelRatio`, scaled by `object-fit`). `ratio` is file pixels per pixel drawn: `oversized` at 1.5 or more, `undersized` (blurry) under 0.9. `items` lists the flagged images, the most wasted pixels first (at most 50); `count` and `details` cover all of them. `wastedBytes` and `transferBytes` are `null` when the transfer size is hidden (cross-origin without `Timing-Allow-Origin`); `details.wastedBytes` counts each URL once. Images with a zero-size box, unloaded images and SVGs are counted in `details.skipped*`; an SVG is known by its extension, a `data:image/svg` URL, or, for a file of the same origin, the `contentType` of its resource entry. `selector` matches only the image of its item, built like `details.element` of LCP, so an image with no id or class has a path such as `div.partners > img:nth-of-type(3)` instead of `img`.
+Compares the pixels of each loaded image file with the pixels drawn (rendered size times `devicePixelRatio`, scaled by `object-fit`). `ratio` is file pixels per pixel drawn: `oversized` at 1.5 or more, `undersized` (blurry) under 0.9. `items` lists the flagged images, the most wasted pixels first (at most 50); `count` and `details` cover all of them. `wastedBytes` and `transferBytes` are `null` when the transfer size is hidden (cross-origin without `Timing-Allow-Origin`); `details.wastedBytes` counts each URL once. Images with a zero-size box, unloaded images and SVGs are counted in `details.skipped*`; an SVG is known by its extension, a `data:image/svg` URL, or, for a file of the same origin, the `contentType` of its resource entry. `selector` matches only the image of its item, built like `details.element` of LCP, so an image with no id or class has a path such as `div.partners > img:nth-of-type(3)` instead of `img`. An oversized item has a `cause`, read from the `srcset` that gave it its file (the `<source>` of its `<picture>` or the `<img>`): `no-srcset`, `srcset-without-sizes`, `sizes-too-large` (`sizes` declares at least 1.5 times the rendered width), `no-smaller-candidate`, or `null` when it cannot be told; `declaredWidth` is the width the browser resolved from `sizes`, from `naturalWidth`, with `w` descriptors only. Both are `null` for an undersized item.
 
 ```json
 {
@@ -1246,9 +1246,9 @@ Compares the pixels of each loaded image file with the pixels drawn (rendered si
   "count": 1,
   "details": { "devicePixelRatio": 2, "totalImages": 9, "imagesChecked": 7, "oversized": 1, "undersized": 0, "wastedPixels": 1800000, "wastedBytes": 1614610, "skippedHidden": 1, "skippedNotLoaded": 1, "skippedVector": 0 },
   "items": [
-    { "selector": "#hero", "url": "https://example.com/hero.png", "verdict": "oversized", "naturalWidth": 1600, "naturalHeight": 1200, "renderedWidth": 200, "renderedHeight": 150, "neededWidth": 400, "neededHeight": 300, "ratio": 4, "wastedPixels": 1800000, "transferBytes": 1922153, "wastedBytes": 1614610, "hasSrcset": false, "hasSizes": false }
+    { "selector": "#hero", "url": "https://example.com/hero.png", "verdict": "oversized", "naturalWidth": 1600, "naturalHeight": 1200, "renderedWidth": 200, "renderedHeight": 150, "neededWidth": 400, "neededHeight": 300, "ratio": 4, "wastedPixels": 1800000, "transferBytes": 1922153, "wastedBytes": 1614610, "hasSrcset": false, "hasSizes": false, "cause": "no-srcset", "declaredWidth": null }
   ],
-  "issues": [{ "severity": "warning", "message": "hero.png: 1600x1200 file for a 400x300 slot at 2x (4x too large, about 1577 KB wasted)" }]
+  "issues": [{ "severity": "warning", "message": "hero.png: 1600x1200 file for a 400x300 slot at 2x (4x too large, about 1577 KB wasted). One file for every size: add a srcset with smaller widths" }]
 }
 ```
 
@@ -1725,6 +1725,7 @@ Each issue names its image in `target`.
 |------|----------|------|
 | `oversized` | info or warning | A file larger than its slot needs, a warning when it is far larger |
 | `undersized` | info or warning | A file smaller than its slot needs, so it looks blurry, a warning when it is far smaller |
+| `srcset-width-mismatch` | warning | The `w` descriptor of the file an image picked is more than 10% off the real width of the file: the browser picks it for slots of the wrong width, and the `cause` of the image is `null` |
 
 ### SVG-Embedded-Bitmap-Analysis
 
