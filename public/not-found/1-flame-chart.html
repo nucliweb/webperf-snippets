@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="devtools.css">
+<title>404 · Page not found · The recording</title>
+<style>
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr; }
+.side { border-right: 1px solid var(--border); overflow: auto; background: var(--panel); }
+.side-tabs { display: flex; border-bottom: 1px solid var(--border); height: 28px; }
+.side-tabs span { padding: 0 10px; display: flex; align-items: center; color: var(--dim); }
+.side-tabs span.on { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.side-url { padding: 8px 10px 4px; color: var(--dim); font-size: 11px; word-break: break-all; }
+.side-url b { color: var(--text); font-weight: 500; }
+.side h3 { margin: 8px 10px 4px; font-size: 11px; font-weight: 600; color: var(--dim); text-transform: none; }
+.ins {
+  display: block; width: 100%; text-align: left; background: none; border: 0; cursor: pointer;
+  border-top: 1px solid var(--border-soft); padding: 8px 10px; color: var(--text);
+}
+.ins:hover, .ins[aria-pressed="true"] { background: #ffffff0f; }
+.ins[aria-pressed="true"] { box-shadow: inset 2px 0 var(--accent); }
+.ins small { display: block; color: var(--dim); margin-top: 2px; }
+.ins .badge { float: right; font-variant-numeric: tabular-nums; }
+.rec { min-width: 0; overflow: auto; display: flex; flex-direction: column; }
+.rec-inner { min-width: 760px; position: relative; flex: 1; }
+.overview { height: 46px; position: relative; border-bottom: 1px solid var(--border); background: #ffffff04; }
+.ov-cpu { position: absolute; left: 0; right: 0; top: 4px; height: 26px; }
+.ov-net { position: absolute; left: 0; right: 0; top: 33px; height: 9px; }
+.ov-cpu i, .ov-net i { position: absolute; bottom: 0; height: 100%; }
+.ov-label { position: absolute; right: 4px; font-size: 9px; color: var(--faint); }
+.ruler { height: 18px; position: relative; border-bottom: 1px solid var(--border); font-size: 10px; color: var(--dim); }
+.ruler span { white-space: nowrap; position: absolute; top: 2px; transform: translateX(-100%); padding-right: 3px; font-variant-numeric: tabular-nums; }
+.tracks {
+  position: relative;
+  background-image: linear-gradient(to right, #ffffff12 1px, transparent 1px);
+  background-size: 10% 100%;
+}
+.track-head {
+  height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-weight: 500;
+  border-top: 1px solid var(--border-soft); background: #2b2b2bcc;
+}
+.track-head .tri { color: var(--dim); font-size: 9px; }
+.track-head small { color: var(--dim); font-weight: 400; }
+.lane { position: relative; margin: 3px 0 6px; }
+.ev {
+  position: absolute; height: 17px; border: 0; padding: 0 3px; margin: 0; cursor: pointer;
+  font: 11px/17px var(--sans); color: #1d1d1d; text-align: left; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; min-width: 2px; border-radius: 1px;
+}
+.ev:hover { filter: brightness(1.15); }
+.ev.sel { outline: 2px solid #fff; outline-offset: 0; z-index: 3; }
+.ev .hatch {
+  position: absolute; top: 0; bottom: 0; right: 0; pointer-events: none;
+  background: repeating-linear-gradient(-45deg, var(--long) 0 2px, transparent 2px 6px);
+}
+.ev.flag::after {
+  content: ""; position: absolute; top: 0; right: 0; border-style: solid;
+  border-width: 0 7px 7px 0; border-color: transparent var(--long) transparent transparent;
+}
+.ev .lbl { position: relative; }
+.req { position: absolute; height: 12px; border: 0; padding: 0; cursor: pointer; background: none; }
+.req .wh { position: absolute; top: 5.5px; height: 1px; background: #bdbdbd; }
+.req .wait, .req .dl { position: absolute; top: 0; height: 12px; }
+.req .wait { opacity: .45; }
+.req .name {
+  position: absolute; top: 0; font: 10px/12px var(--sans); color: #1d1d1d; white-space: nowrap;
+  padding-left: 3px; pointer-events: none;
+}
+.req.e404 .name { color: #fff; }
+.req.sel { outline: 2px solid #fff; z-index: 3; }
+.mark {
+  position: absolute; top: 2px; transform: translateX(-50%); border: 0; cursor: pointer;
+  font: 600 10px/14px var(--sans); padding: 0 4px; border-radius: 2px; color: #1d1d1d;
+}
+.mark.sel { outline: 2px solid #fff; }
+.vline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid; pointer-events: none; z-index: 1; }
+.drawer { height: 220px; flex: none; border-top: 1px solid var(--border); display: flex; flex-direction: column; background: var(--panel); }
+.drawer-tabs { display: flex; height: 26px; border-bottom: 1px solid var(--border); flex: none; }
+.drawer-tabs button { background: none; border: 0; padding: 0 12px; color: var(--dim); cursor: pointer; }
+.drawer-tabs button[aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.drawer-tabs button:disabled { color: var(--faint); cursor: default; }
+.drawer-body { flex: 1; overflow: auto; padding: 10px 14px; }
+.sum { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; align-items: baseline; }
+.sum dt { color: var(--dim); }
+.sum dd { margin: 0; }
+.sum-title { font-size: 13px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+.why { margin-top: 10px; padding: 8px 10px; border-left: 2px solid var(--accent); background: #ffffff08; max-width: 70ch; }
+.why b { display: block; font-size: 11px; color: var(--accent); font-weight: 600; margin-bottom: 2px; }
+.stack { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.range { display: flex; gap: 22px; align-items: center; }
+.donut { width: 110px; height: 110px; border-radius: 50%; flex: none; position: relative; }
+.donut::after { content: attr(data-label); position: absolute; inset: 22px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; font-weight: 600; font-size: 13px; }
+.legend { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 10px; font-variant-numeric: tabular-nums; }
+.legend span:nth-child(3n+2) { text-align: right; }
+.intro h2 { margin: 0 0 4px; font-size: 15px; }
+.intro p { margin: 0 0 10px; color: var(--dim); max-width: 62ch; }
+.bu { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.bu th { text-align: left; font-weight: 500; color: var(--dim); border-bottom: 1px solid var(--border); padding: 3px 8px; }
+.bu td { padding: 2px 8px; border-bottom: 1px solid var(--border-soft); white-space: nowrap; }
+.bu td.num { text-align: right; width: 110px; position: relative; }
+.bu td.num i { position: absolute; left: 0; top: 2px; bottom: 2px; background: #7cacf833; }
+.bu td.num span { position: relative; }
+@media (max-width: 820px) { .layout { grid-template-columns: 1fr; } .side { display: none; } }
+</style>
+</head>
+<body>
+<div class="dt">
+<div data-devtools="tabs"></div>
+<div data-devtools="toolbar"></div>
+<div class="dt-body">
+  <div class="layout">
+    <aside class="side" aria-label="Insights">
+      <div class="side-tabs" aria-hidden="true"><span class="on">Insights</span><span>Annotations</span></div>
+      <div class="side-url">webperf-snippets.net<b data-path></b></div>
+      <h3>Insights</h3>
+      <button class="ins" data-go="lcp" aria-pressed="false">LCP by phase <span class="badge poor">884 ms</span><small>Element render delay is 87% of it.</small></button>
+      <button class="ins" data-go="doc" aria-pressed="false">Document request latency <span class="badge poor">404</span><small>Fast server, wrong answer.</small></button>
+      <button class="ins" data-go="task" aria-pressed="false">Long tasks <span class="badge poor">500 ms</span><small>One task, 10 times the 50 ms limit.</small></button>
+      <button class="ins" data-go="forced" aria-pressed="false">Forced reflow <span class="badge ni">1</span><small>A layout in the middle of JavaScript.</small></button>
+      <button class="ins" data-go="yield" aria-pressed="false">Missing yield <span class="badge ni">TODO</span><small>The fix is still a comment.</small></button>
+    </aside>
+    <section class="rec" aria-label="Recording">
+      <div class="rec-inner">
+        <div class="overview" aria-hidden="true">
+          <div class="ov-cpu" id="ovCpu"></div><span class="ov-label" style="top:4px">CPU</span>
+          <div class="ov-net" id="ovNet"></div><span class="ov-label" style="top:31px">NET</span>
+        </div>
+        <div class="ruler" id="ruler" aria-hidden="true"></div>
+        <div class="tracks" id="tracks">
+          <div class="track-head"><span class="tri">&#9660;</span>Network</div>
+          <div class="lane" id="net"></div>
+          <div class="track-head"><span class="tri">&#9660;</span>Timings</div>
+          <div class="lane" id="timings" style="height:20px"></div>
+          <div class="track-head"><span class="tri">&#9660;</span>Main <small>&mdash; webperf-snippets.net<span data-path></span></small></div>
+          <div class="lane" id="main"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="drawer">
+    <div class="drawer-tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="summary">Summary</button>
+      <button role="tab" aria-selected="false" data-tab="bottomup">Bottom-up</button>
+      <button role="tab" disabled>Call tree</button>
+      <button role="tab" disabled>Event log</button>
+    </div>
+    <div class="drawer-body" id="drawer" role="tabpanel" aria-live="polite"></div>
+  </div>
+</div>
+<div data-devtools="status"></div>
+</div>
+<script src="devtools.js"></script>
+<script>
+(() => {
+  const TOTAL = 1000;
+  const ROW = 19;
+  const PATH = window.__path;
+  const pct = (t) => (t / TOTAL) * 100 + "%";
+  const CAT = {
+    loading: { label: "Loading", color: "#5a8de8" },
+    scripting: { label: "Scripting", color: "#f0c24b" },
+    rendering: { label: "Rendering", color: "#a384e6" },
+    painting: { label: "Painting", color: "#5dba70" },
+    system: { label: "System", color: "#8f9399" },
+  };
+  // DevTools colors JavaScript entries by script, not by category.
+  const JS = ["#e8c15e", "#e6a970", "#c9d46b", "#86c8a5", "#8fb8e8", "#d49ad4", "#e39191", "#a7d17a"];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const ms = (v) => (v >= 1000 ? (v / 1000).toFixed(2) + " s" : (Math.round(v * 10) / 10) + " ms");
+
+  // ---- Main thread -------------------------------------------------------
+  const main = [
+    { s: 152, d: 22, depth: 0, name: "Parse HTML", cat: "loading", note: `The HTML of ${PATH} arrived and was parsed in 22 ms. Error pages are small; this one is no exception.` },
+    { s: 198, d: 10, depth: 0, name: "Parse stylesheet", cat: "loading", note: "main.css is render-blocking: nothing paints until it is downloaded and parsed. That is why the first paint waits for it." },
+    { s: 226, d: 7, depth: 0, name: "Recalculate style", cat: "rendering", note: "Matching selectors to elements. Cheap here: the page has almost nothing on it." },
+    { s: 233, d: 8, depth: 0, name: "Layout", cat: "rendering", note: "Computing the geometry of a header and an empty main element." },
+    { s: 241, d: 5, depth: 0, name: "Paint", cat: "painting", note: "First paint: the header, and a lot of nothing. FCP is here, at 246 ms." },
+    { id: "task", s: 360, d: 500, depth: 0, name: "Task", cat: "system", long: true, note: "A long task: 500 ms, 450 ms over the 50 ms threshold (the red stripes). A click during it would wait until it ends; that wait is the input delay of INP. It also holds back the next paint, the LCP." },
+    { s: 362, d: 496, depth: 1, name: "Evaluate script", cat: "scripting", loc: "router.js", note: "router.js runs as one block. Everything below this entry happens without giving the browser a chance to paint or to handle input." },
+    { id: "findPage", s: 366, d: 486, depth: 2, name: "findPage", cat: "scripting", js: 0, loc: "router.js:404", note: "Total time 486 ms, self time much less. Self time is what a function does itself; total time includes its children. When they differ this much, the cost is in the children: look at the 404 below." },
+    { s: 862, d: 5, depth: 0, name: "Recalculate style", cat: "rendering", note: "Styles for the error message, ready at last." },
+    { s: 867, d: 11, depth: 0, name: "Layout", cat: "rendering", note: "Layout of a 200 px tall number." },
+    { id: "lcpPaint", s: 878, d: 6, depth: 0, name: "Paint", cat: "painting", note: "This paint shows <h1>404</h1>, the largest element on screen, so it is the LCP: 884 ms. It could have painted at 360 ms; the long task held it back." },
+    { s: 930, d: 22, depth: 0, name: "Task", cat: "system", note: "A short task, under 50 ms. Short tasks are fine: the browser can handle input between them." },
+    { s: 931, d: 20, depth: 1, name: "Timer fired", cat: "scripting", note: "A setTimeout callback." },
+    { s: 933, d: 16, depth: 2, name: "trackPageView", cat: "scripting", js: 3, loc: "analytics.js:12", note: "Analytics counted a page view. Of a page that does not exist." },
+  ];
+
+  // The 404, one flame chart entry per run of "pixels".
+  const GLYPH = [
+    { name: "matchRoute", note: `Compared ${PATH} against 61 routes, one regular expression at a time. Cheap one by one, not free on every navigation.` },
+    { name: "checkTypo", note: "The distance from 'snipets' to 'snippets' is one letter. The router does not count letters." },
+    { name: "readSitemap", note: "Parsed the whole sitemap on the main thread to look for this page. Synchronous work blocks for as long as it takes." },
+    { name: "tryTrailingSlash", note: "Tried the same URL with a trailing slash. Same answer, one more round of work." },
+    { name: "askTheCDN", note: "The CDN said 404 too, from cache. A cached 404 is a fast 404." },
+    { name: "guessLocale", note: "Maybe it exists in another language? It does not." },
+    { name: "hydrate", note: "Hydrated a page that does not exist. Hydration costs the same on an error page." },
+    { name: "checkRedirects", note: "No redirect for this path. A redirect on the server would have saved all of this." },
+    { name: "waitForFonts", note: "document.fonts.ready resolved. At least the 404 is in the right font." },
+    { name: "prefetchLinks", note: "Prefetched the links of a page that does not exist. Speculation is great when the guess is right." },
+    { name: "readCookie", note: "document.cookie is synchronous. Cheap, but it adds up when every module reads it." },
+    { name: "measureHeader", note: "getBoundingClientRect() after a style change. Reads and writes interleaved like this are how forced reflows happen." },
+    { name: "polyfill", note: "A polyfill for a feature every browser has had for years. Check your browserslist." },
+    { name: "retryFetch", note: "Retried the request three times. Got 404 three times. Consistent, at least." },
+    { name: "loadSuggestions", note: "Fetched 'pages you might like'. Nothing matched." },
+    { name: "sortByRelevance", note: "Sorted zero results. Very fast, but still on the main thread." },
+    { name: "JSON.parse", note: "A 2 MB JSON parse. Send less JSON, or parse it in a worker." },
+    { name: "Array.from", note: "Copied 40,000 DOM nodes into an array to search them. querySelector would have stopped at the first." },
+    { name: "deepClone", note: "structuredClone of the whole app state, just in case." },
+    { name: "regexBacktrack", note: "A regular expression with nested quantifiers on a long URL. Backtracking can take far longer than it looks." },
+    { name: "blameCache", note: "It was not the cache." },
+    { name: "trackError", note: "Reported the 404 to analytics before rendering anything. Reports can wait: send them after a yield, or with navigator.sendBeacon." },
+    { id: "yield", name: "// TODO: yield()", note: "The comment is here; the yield is not. With await scheduler.yield() between these steps, the browser could paint and handle clicks in the middle of the work, instead of after 500 ms." },
+    { name: "logToConsole", note: "console.error('404'). You can see it in the Console panel, next door." },
+    { name: "checkABTest", note: "Variant B of the 404. It also does not exist." },
+    { name: "waitForConsent", note: "The consent script loaded synchronously. Everything after it waited." },
+    { name: "renderNotFound", note: "Finally, the work that matters: rendering the error. Less than a tenth of the task." },
+    { name: "announceToScreenReaders", note: "An aria-live region says 'Page not found'. This one is worth its cost." },
+    { name: "giveUp", note: "The router gave up after 474 ms. Next time, give up sooner." },
+    { id: "forced", name: "Layout", cat: "rendering", forced: true, note: "Forced reflow: the code changed a class and read offsetHeight right after, so the browser had to lay out the page synchronously, in the middle of the script. DevTools marks it with a red corner." },
+    { name: "Recalculate style", cat: "rendering", note: "1,204 elements affected. A large DOM makes every style recalculation slower, even this one." },
+    { name: "setTitle", note: "document.title = '404'. The tab knows before you do." },
+  ];
+  const ROWS = ["1.1.111.1.1", "1.1.1.1.1.1", "1.1.1.1.1.1", "111.1.1.111", "..1.1.1...1", "..1.1.1...1", "..1.111...1"];
+  // Column 3 and 7 are the space between digits: narrower than a "pixel".
+  const COLW = [1, 1, 1, 0.55, 1, 1, 1, 0.55, 1, 1, 1];
+  const G0 = 372, G1 = 846, unit = (G1 - G0) / COLW.reduce((a, b) => a + b, 0);
+  const colX = COLW.reduce((acc, w, i) => (acc.push(i ? acc[i - 1] + COLW[i - 1] * unit : G0), acc), []);
+  let k = 0;
+  ROWS.forEach((row, r) => {
+    for (let c = 0; c < 11; c++) {
+      if (row[c] !== "1") continue;
+      let e = c;
+      while (e + 1 < 11 && row[e + 1] === "1") e++;
+      const g = GLYPH[k++];
+      const s = colX[c] + 1;
+      main.push({ s, d: colX[e] + COLW[e] * unit - 1 - s, depth: 3 + r, cat: g.cat || "scripting", js: k % JS.length, loc: g.cat ? null : "router.js", ...g });
+      c = e;
+    }
+  });
+  main.forEach((e, i) => { e.key = e.id || "m" + i; });
+
+  // Self time: the time an entry is the deepest one running.
+  const STEP = 0.25;
+  for (const e of main) e.self = 0;
+  for (let t = 0; t < TOTAL; t += STEP) {
+    let top = null;
+    for (const e of main) if (t >= e.s && t < e.s + e.d && (!top || e.depth > top.depth)) top = e;
+    if (top) top.self += STEP;
+  }
+  for (const e of main) {
+    // The closest entry above that contains it (the 404 "pixels" do not always nest).
+    e.parent = main
+      .filter((p) => p.depth < e.depth && e.s >= p.s && e.s + e.d <= p.s + p.d)
+      .sort((a, b) => b.depth - a.depth)[0];
+  }
+  const color = (e) => (e.cat === "scripting" && e.js != null ? JS[e.js] : CAT[e.cat].color);
+
+  // ---- Network -----------------------------------------------------------
+  const TYPE = { html: "#5a8de8", css: "#b779e9", js: "#f0c24b", font: "#3dc2d4", img: "#5dba70", other: "#9aa0a6" };
+  const net = [
+    { id: "doc", name: PATH, s: 0, q: 8, w: 142, dl: 40, type: "html", status: 404, prio: "Highest", note: "The server answered in 150 ms (the light part is waiting for the first byte, the dark part is the download). A fast server is still a fast way to say no." },
+    { name: "main.css", s: 160, q: 2, w: 26, dl: 10, type: "css", status: 200, prio: "Highest", note: "A render-blocking stylesheet. First paint waits for it." },
+    { name: "router.js", s: 162, q: 2, w: 140, dl: 50, type: "js", status: 200, prio: "Low", note: "The script that will spend 500 ms deciding that the page does not exist." },
+    { name: "inter-var.woff2", s: 236, q: 4, w: 70, dl: 30, type: "font", status: 200, prio: "High", note: "The font of the 404. Preloaded fonts arrive before the text that needs them." },
+    { name: "collect?p=/404", s: 952, q: 2, w: 34, dl: 4, type: "other", status: 204, prio: "Low", note: "The analytics beacon. It reports this page with more confidence than the router." },
+  ];
+
+  // ---- Timings -----------------------------------------------------------
+  const marks = [
+    { id: "fcp", t: 246, label: "FCP", color: "#5dba70", note: "First Contentful Paint at 246 ms: the header. Good, by itself." },
+    { id: "dcl", t: 352, label: "DCL", color: "#5a8de8", line: true, note: "DOMContentLoaded: the HTML is parsed and deferred scripts are about to run." },
+    { id: "lcp", t: 884, label: "LCP", color: "#0cce6b", line: true, note: "Largest Contentful Paint at 884 ms. The element is <h1>404</h1>. TTFB 150 ms, element render delay 734 ms: the delay is the long task, not the network." },
+    { id: "load", t: 905, label: "L", color: "#e8453c", line: true, note: "The load event." },
+  ];
+
+  // ---- Render ------------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+  const byKey = new Map();
+
+  // Ruler
+  for (let t = 100; t <= TOTAL; t += 100) {
+    const s = document.createElement("span");
+    s.style.left = pct(t);
+    s.textContent = t + " ms";
+    $("ruler").appendChild(s);
+  }
+
+  // Overview: top-level tasks colored by what they mostly did, requests below.
+  for (const e of main.filter((x) => x.depth === 0)) {
+    const i = document.createElement("i");
+    const cat = e.cat === "system" ? "scripting" : e.cat;
+    i.style.cssText = `left:${pct(e.s)};width:${pct(e.d)};background:${CAT[cat].color}`;
+    $("ovCpu").appendChild(i);
+  }
+  for (const r of net) {
+    const i = document.createElement("i");
+    i.style.cssText = `left:${pct(r.s)};width:${pct(r.q + r.w + r.dl)};background:${TYPE[r.type]};opacity:.7`;
+    $("ovNet").appendChild(i);
+  }
+
+  // Main lane
+  $("main").style.height = (3 + ROWS.length) * ROW + 4 + "px";
+  for (const e of main) {
+    const b = document.createElement("button");
+    b.className = "ev" + (e.long || e.forced ? " flag" : "");
+    b.style.cssText = `left:${pct(e.s)};width:${pct(e.d)};top:${e.depth * ROW}px;background:${color(e)}`;
+    b.innerHTML = `<span class="lbl">${esc(e.name)}</span>` + (e.long ? `<span class="hatch" style="left:${(50 / e.d) * 100}%"></span>` : "");
+    b.setAttribute("aria-label", `${e.name}, ${ms(e.d)}`);
+    attach(b, e, () => tipFor(e));
+    $("main").appendChild(b);
+  }
+
+  // Network lane
+  $("net").style.height = net.length * 15 + "px";
+  net.forEach((r, i) => {
+    r.key = r.id || "n" + i;
+    const end = r.s + r.q + r.w + r.dl;
+    const b = document.createElement("button");
+    b.className = "req" + (r.status === 404 ? " e404" : "");
+    b.style.cssText = `left:${pct(r.s)};width:${pct(end - r.s)};top:${i * 15}px`;
+    const span = end - r.s;
+    const c = TYPE[r.type];
+    b.innerHTML =
+      `<span class="wh" style="left:0;width:${(r.q / span) * 100}%"></span>` +
+      `<span class="wait" style="left:${(r.q / span) * 100}%;width:${(r.w / span) * 100}%;background:${r.status === 404 ? "#e8453c" : c}"></span>` +
+      `<span class="dl" style="left:${((r.q + r.w) / span) * 100}%;width:${(r.dl / span) * 100}%;background:${r.status === 404 ? "#e8453c" : c}"></span>` +
+      `<span class="name" style="left:${(r.q / span) * 100}%">${esc(r.name)}${r.status === 404 ? " (404)" : ""}</span>`;
+    b.setAttribute("aria-label", `${r.name}, ${r.status}, ${ms(span)}`);
+    attach(b, r, () => `<span class="t-dur">${ms(span)}</span><b>${esc(r.name)}</b>` +
+      `<span class="t-note">Status ${r.status}${r.status === 404 ? " Not Found" : ""} &middot; Priority ${r.prio} &middot; Waiting for server ${ms(r.w)}</span>`);
+    $("net").appendChild(b);
+  });
+
+  // Timings lane and vertical lines
+  for (const m of marks) {
+    const b = document.createElement("button");
+    b.className = "mark";
+    b.style.cssText = `left:${pct(m.t)};background:${m.color}`;
+    b.textContent = m.label;
+    b.setAttribute("aria-label", `${m.label} at ${ms(m.t)}`);
+    attach(b, m, () => `<span class="t-dur">${ms(m.t)}</span><b>${m.label}</b>`);
+    $("timings").appendChild(b);
+    if (m.line) {
+      const l = document.createElement("div");
+      l.className = "vline";
+      l.style.cssText = `left:${pct(m.t)};border-color:${m.color};${m.id === "lcp" ? "border-left-style:dashed" : ""}`;
+      $("tracks").appendChild(l);
+    }
+  }
+
+  function tipFor(e) {
+    let h = `<span class="t-dur">${ms(e.d)}</span><b>${esc(e.name)}</b>`;
+    if (e.long) h += `<span class="t-warn">Long task took ${ms(e.d)}, ${ms(e.d - 50)} over the 50 ms limit.</span>`;
+    if (e.forced) h += `<span class="t-warn">Forced reflow is a likely performance bottleneck.</span>`;
+    return h;
+  }
+
+  function attach(el, item, tip) {
+    byKey.set(item.key || item.id, { el, item });
+    el.addEventListener("pointermove", (ev) => window.__tip.show(tip(), ev.clientX, ev.clientY));
+    el.addEventListener("pointerleave", () => window.__tip.hide());
+    el.addEventListener("click", () => select(item.key || item.id));
+  }
+
+  // ---- Selection and drawer ----------------------------------------------
+  let selected = null;
+  let tab = "summary";
+
+  function select(key) {
+    if (selected) byKey.get(selected)?.el.classList.remove("sel");
+    selected = key;
+    const hit = byKey.get(key);
+    if (hit) {
+      hit.el.classList.add("sel");
+      hit.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    document.querySelectorAll(".ins").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.go === key)));
+    setTab("summary");
+  }
+
+  function setTab(t) {
+    tab = t;
+    document.querySelectorAll(".drawer-tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
+    render();
+  }
+  document.querySelectorAll(".drawer-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  document.querySelectorAll(".ins").forEach((b) => b.addEventListener("click", () => select(b.dataset.go)));
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { if (selected) byKey.get(selected)?.el.classList.remove("sel"); selected = null; render(); } });
+
+  function why(note) { return note ? `<div class="why"><b>Why it matters</b>${esc(note)}</div>` : ""; }
+
+  function render() {
+    const d = $("drawer");
+    if (tab === "bottomup") { d.innerHTML = bottomUp(); return; }
+    const hit = selected && byKey.get(selected);
+    if (!hit) { d.innerHTML = rangeSummary(); return; }
+    const it = hit.item;
+    if (it.depth != null) {
+      const path = [];
+      for (let p = it; p; p = p.parent) path.unshift(p.name);
+      d.innerHTML = `<div class="sum-title"><span class="sw" style="background:${color(it)}"></span>${esc(it.name)}</div>
+        <dl class="sum">
+          <dt>Duration</dt><dd>${ms(it.d)}${it.long ? ` <span class="poor">(long task, ${ms(it.d - 50)} over)</span>` : ""}</dd>
+          <dt>Self time</dt><dd>${ms(it.self)}</dd>
+          <dt>Category</dt><dd>${CAT[it.cat].label}</dd>
+          ${it.loc ? `<dt>Function</dt><dd class="mono">${esc(it.loc)}</dd>` : ""}
+          <dt>Stack</dt><dd class="stack">${path.map(esc).join(" &rsaquo; ")}</dd>
+        </dl>${why(it.note)}`;
+    } else if (it.status) {
+      d.innerHTML = `<div class="sum-title"><span class="sw" style="background:${it.status === 404 ? "#e8453c" : TYPE[it.type]}"></span>${esc(it.name)}</div>
+        <dl class="sum">
+          <dt>Status</dt><dd class="${it.status === 404 ? "poor" : ""}">${it.status}${it.status === 404 ? " Not Found" : ""}</dd>
+          <dt>Priority</dt><dd>${it.prio}</dd>
+          <dt>Queuing</dt><dd>${ms(it.q)}</dd>
+          <dt>Waiting for server</dt><dd>${ms(it.w)}</dd>
+          <dt>Content download</dt><dd>${ms(it.dl)}</dd>
+        </dl>${why(it.note)}`;
+    } else {
+      d.innerHTML = `<div class="sum-title"><span class="sw" style="background:${it.color}"></span>${it.label}</div>
+        <dl class="sum"><dt>Timestamp</dt><dd>${ms(it.t)}</dd>
+        ${it.id === "lcp" ? `<dt>Element</dt><dd class="mono">&lt;h1&gt;404&lt;/h1&gt;</dd><dt>TTFB</dt><dd>150 ms</dd><dt>Element render delay</dt><dd class="poor">734 ms</dd>` : ""}
+        </dl>${why(it.note)}`;
+    }
+  }
+
+  function rangeSummary() {
+    const tot = {};
+    for (const e of main) tot[e.cat] = (tot[e.cat] || 0) + e.self;
+    const busy = Object.values(tot).reduce((a, b) => a + b, 0);
+    const parts = Object.entries(tot).sort((a, b) => b[1] - a[1]);
+    parts.push(["idle", TOTAL - busy]);
+    let acc = 0;
+    const stops = parts.map(([c, v]) => {
+      const from = (acc / TOTAL) * 360; acc += v;
+      return `${c === "idle" ? "#4a4a4a" : CAT[c].color} ${from}deg ${(acc / TOTAL) * 360}deg`;
+    });
+    return `<div class="range">
+      <div class="donut" style="background:conic-gradient(${stops.join(",")})" data-label="${ms(TOTAL)}"></div>
+      <div class="legend">${parts.map(([c, v]) => `<span class="sw" style="background:${c === "idle" ? "#4a4a4a" : CAT[c].color}"></span><span>${ms(v)}</span><span>${c === "idle" ? "Idle" : CAT[c].label}</span>`).join("")}</div>
+      <div class="intro"><h2>404 &middot; Page not found</h2>
+        <p>This recording is the page you asked for. It does not exist, and it took 500 ms of main thread to find that out.</p>
+        <p>Hover over or click any entry in the flame chart, or open an insight on the left.</p></div>
+    </div>`;
+  }
+
+  function bottomUp() {
+    const agg = new Map();
+    for (const e of main) {
+      const a = agg.get(e.name) || { name: e.name, self: 0, total: 0, cat: e.cat, c: color(e) };
+      a.self += e.self; a.total += e.d;
+      agg.set(e.name, a);
+    }
+    const rows = [...agg.values()].sort((a, b) => b.self - a.self);
+    const max = rows[0].self;
+    return `<table class="bu"><thead><tr><th>Self time</th><th>Total time</th><th>Activity</th></tr></thead><tbody>${rows.map((r) =>
+      `<tr><td class="num"><i style="width:${(r.self / max) * 100}%"></i><span>${ms(r.self)}</span></td><td class="num"><span>${ms(r.total)}</span></td><td><span class="sw" style="background:${r.c}"></span> ${esc(r.name)}</td></tr>`).join("")}</tbody></table>`;
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -782,3 +782,59 @@ table td:first-child > code {
 .wp-catalog-title:focus-visible {
   text-decoration: underline;
 }
+
+/* The 404 page (components/NotFound.jsx): a demo of public/not-found/ over the whole viewport,
+   in the dark theme of DevTools whatever the theme of the site */
+.wp-not-found {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: #1f1f1f;
+  color: #e3e3e3;
+}
+
+/* Under the demo, it shows only when the demo takes long to load, or without JavaScript */
+.wp-not-found-fallback {
+  text-align: center;
+  opacity: 0;
+  animation: wp-not-found-late 0.3s ease-out 1.2s forwards;
+}
+
+@keyframes wp-not-found-late {
+  to {
+    opacity: 1;
+  }
+}
+
+.wp-not-found-code {
+  margin: 0;
+  font: 600 64px/1 ui-monospace, Menlo, Consolas, monospace;
+  color: #ff4e42;
+}
+
+.wp-not-found h1 {
+  margin: 8px 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.wp-not-found a {
+  color: #7cacf8;
+  text-decoration: underline;
+}
+
+.wp-not-found-demo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #1f1f1f;
+}
+
+/* Until a demo is picked, the empty iframe would hide the fallback */
+.wp-not-found-demo:not([src]) {
+  visibility: hidden;
+}

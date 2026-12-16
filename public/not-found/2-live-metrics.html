@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="devtools.css">
+<title>404 · Page not found · Live metrics</title>
+<style>
+.split { display: grid; grid-template-columns: minmax(340px, 42%) 1fr; height: 100vh; }
+.split > .dt { height: 100vh; border-left: 1px solid #000; }
+/* The inspected page */
+.browser { display: flex; flex-direction: column; min-width: 0; background: #fff; color: #1f2328; }
+.addr { height: 36px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: #e9ebee; border-bottom: 1px solid #d0d4d9; }
+.addr .dots { display: flex; gap: 6px; }
+.addr .dots i { width: 11px; height: 11px; border-radius: 50%; background: #c9cdd2; }
+.addr .url { flex: 1; background: #fff; border-radius: 14px; padding: 4px 12px; font-size: 12px; color: #57606a; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.addr .url b { color: #1f2328; font-weight: 500; }
+.page { flex: 1; overflow: auto; font: 15px/1.55 var(--sans); }
+.site { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #57606a; }
+.site b { color: #1f2328; font-size: 14px; }
+.content { padding: 8px 24px 40px; max-width: 640px; }
+.dym { margin: 16px 0 0; padding: 14px 16px; background: #fff7e0; border: 1px solid #f0d58c; border-radius: 6px; font-size: 14px; }
+.big { font: 800 clamp(96px, 14vw, 176px)/1 var(--sans); letter-spacing: -0.04em; margin: 24px 0 4px; color: #1f2328; }
+.lead { margin: 0 0 20px; color: #57606a; max-width: 46ch; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.actions button {
+  border: 1px solid #c9cdd2; background: #f6f8fa; border-radius: 6px; padding: 7px 12px; cursor: pointer;
+  color: #1f2328; font-size: 14px;
+}
+.actions button:hover { background: #eef1f4; }
+.actions button small { display: block; font-size: 11px; color: #6e7781; }
+.sugg { margin: 4px 0 14px; padding: 12px 16px; border-radius: 6px; background: #eef4ff; border: 1px solid #c6d8fb; min-height: 110px; }
+.sugg h4 { margin: 0 0 6px; font-size: 14px; }
+.sugg ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.reserved { min-height: 110px; margin: 4px 0 14px; border: 1px dashed #c9cdd2; border-radius: 6px; display: grid; place-items: center; color: #8c959f; font-size: 13px; }
+.reserved .sugg { margin: 0; width: 100%; }
+.result { min-height: 1.5em; margin: 8px 0 16px; color: #1f2328; font-weight: 500; }
+.home { color: #0969da; }
+/* Live metrics */
+.lm { flex-direction: row; overflow: auto; }
+.lm-main { flex: 1; min-width: 0; padding: 14px 18px; }
+.lm-side { width: 270px; flex: none; border-left: 1px solid var(--border); padding: 14px 16px; overflow: auto; }
+.lm h2 { font-size: 15px; font-weight: 500; margin: 0 0 12px; }
+.lm h3 { font-size: 13px; font-weight: 500; margin: 0 0 10px; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--panel); min-height: 170px; }
+.card .ct { color: var(--dim); font-size: 12px; }
+.card .cv { font-size: 30px; font-weight: 500; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+.card .cd { color: var(--text); font-size: 12px; }
+.card .cn { color: var(--dim); font-size: 11.5px; margin-top: 8px; border-top: 1px solid var(--border-soft); padding-top: 8px; }
+.card .cn code { font-family: var(--mono); color: var(--text); }
+.logs { margin-top: 14px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.log-tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--panel); }
+.log-tabs button { background: none; border: 0; padding: 7px 14px; color: var(--dim); cursor: pointer; }
+.log-tabs button[aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.log-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+.log-list li { border-bottom: 1px solid var(--border-soft); }
+.log-list .empty { padding: 14px; color: var(--dim); }
+.row { width: 100%; display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; align-items: center; background: none; border: 0; padding: 6px 12px; text-align: left; cursor: pointer; }
+.row:hover { background: #ffffff0a; }
+.row .type { color: var(--dim); }
+.row .val { font-variant-numeric: tabular-nums; font-weight: 500; }
+.row.static { cursor: default; }
+.phases { padding: 4px 12px 12px 92px; display: none; }
+.open + .phases { display: block; }
+.pbar { display: flex; height: 8px; border-radius: 2px; overflow: hidden; margin: 4px 0 8px; max-width: 420px; }
+.pbar i:nth-child(1) { background: #8f9399; }
+.pbar i:nth-child(2) { background: #f0c24b; }
+.pbar i:nth-child(3) { background: #a384e6; }
+.plist { display: grid; grid-template-columns: 12px auto 1fr; gap: 2px 8px; max-width: 420px; font-variant-numeric: tabular-nums; }
+.plist .sw { width: 10px; height: 10px; border-radius: 2px; margin-top: 3px; }
+.plist .v { text-align: right; }
+.excluded { color: var(--faint); }
+.hint { color: var(--dim); margin: 6px 0 0; font-size: 11.5px; }
+.box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.box b { display: block; font-weight: 500; margin-bottom: 4px; }
+.box p { margin: 4px 0 0; color: var(--dim); }
+.box select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; margin-top: 4px; width: 100%; }
+.thr { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.thr td { padding: 2px 0; }
+.thr td + td { text-align: right; padding-left: 8px; }
+@media (max-width: 1100px) { .lm-side { display: none; } }
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  .split { display: block; height: auto; }
+  .split > .dt { height: auto; min-height: 100vh; }
+  .browser { height: 80vh; }
+  .cards { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="split">
+  <div class="browser">
+    <div class="addr" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="url">webperf-snippets.net<b data-path></b></span></div>
+    <div class="page">
+      <header class="site"><b>WebPerf Snippets</b><span>Core Web Vitals</span><span>Loading</span><span>Interaction</span><span>Media</span></header>
+      <main class="content">
+        <div id="lateSlot"></div>
+        <h1 class="big" id="big">404</h1>
+        <p class="lead">Page not found. DevTools is measuring it anyway: every number in the panel is real, measured on this page while you use it.</p>
+        <div class="actions">
+          <button id="harder">Search harder<small>one long task</small></button>
+          <button id="smarter">Search smarter<small>same work, yields between steps</small></button>
+        </div>
+        <div id="sugg"></div>
+        <div class="actions">
+          <button id="loadSugg">Load suggestions<small>arrive late, no space saved</small></button>
+          <button id="loadReserved">Load suggestions<small>into reserved space</small></button>
+        </div>
+        <div class="reserved" id="reserved">Space reserved for suggestions</div>
+        <p class="result" id="result" aria-live="polite"></p>
+        <a class="home" href="/" target="_top">Back to home</a>
+      </main>
+    </div>
+  </div>
+
+  <div class="dt">
+<div data-devtools="tabs"></div>
+<div data-devtools="toolbar"></div>
+    <div class="dt-body lm">
+      <div class="lm-main">
+        <h2>Local metrics</h2>
+        <div class="cards">
+          <div class="card" id="cLcp"><div class="ct">Largest Contentful Paint (LCP)</div><div class="cv">&ndash;</div><div class="cd"></div><div class="cn"></div></div>
+          <div class="card" id="cCls"><div class="ct">Cumulative Layout Shift (CLS)</div><div class="cv">&ndash;</div><div class="cd"></div><div class="cn"></div></div>
+          <div class="card" id="cInp"><div class="ct">Interaction to Next Paint (INP)</div><div class="cv">&ndash;</div><div class="cd"></div><div class="cn"></div></div>
+        </div>
+        <div class="logs">
+          <div class="log-tabs" role="tablist">
+            <button role="tab" aria-selected="true" data-log="int">Interactions</button>
+            <button role="tab" aria-selected="false" data-log="ls">Layout shifts</button>
+          </div>
+          <ul class="log-list" id="log" aria-live="polite"></ul>
+        </div>
+      </div>
+      <aside class="lm-side">
+        <h3>Next steps</h3>
+        <div class="box"><b>Field data</b><p>The Chrome UX Report has no data for this URL. Nobody comes here. Except you.</p></div>
+        <div class="box"><b>Environment settings</b>
+          <label>CPU throttling
+            <select id="cpu"><option value="1">No throttling</option><option value="4">4x slowdown</option><option value="6">6x slowdown</option></select>
+          </label>
+          <p>Simulated here: it multiplies the work the buttons do. In DevTools it slows down the whole page.</p>
+        </div>
+        <div class="box"><b>Thresholds (good / poor)</b>
+          <table class="thr">
+            <tr><td>LCP</td><td class="good">&le; 2.5 s</td><td class="poor">&gt; 4 s</td></tr>
+            <tr><td>INP</td><td class="good">&le; 200 ms</td><td class="poor">&gt; 500 ms</td></tr>
+            <tr><td>CLS</td><td class="good">&le; 0.1</td><td class="poor">&gt; 0.25</td></tr>
+          </table>
+        </div>
+      </aside>
+    </div>
+<div data-devtools="status"></div>
+  </div>
+</div>
+<script src="devtools.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const supported = (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes) || [];
+  const rate = (v, good, poor) => (v <= good ? "good" : v <= poor ? "ni" : "poor");
+  const words = { good: "good", ni: "needs improvement", poor: "poor" };
+  const fmtMs = (v) => (v >= 1000 ? (v / 1000).toFixed(2) + " s" : Math.round(v) + " ms");
+  const sel = (n) => {
+    if (!n || !n.tagName) return "(removed node)";
+    let s = n.tagName.toLowerCase();
+    if (n.id) s += "#" + n.id;
+    else if (n.classList && n.classList.length) s += "." + [...n.classList].join(".");
+    return s;
+  };
+
+  // ---- The page's own behavior -------------------------------------------
+  const cpu = () => Number($("cpu").value);
+  const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end) {} };
+  const yieldToMain = () => (window.scheduler && scheduler.yield ? scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+  const say = (t) => { $("result").textContent = t; };
+
+  $("harder").addEventListener("click", () => {
+    busy(180 * cpu());
+    say("Still not found. That click held the main thread in one block: look at INP.");
+  });
+  $("smarter").addEventListener("click", async () => {
+    say("Searching…");
+    for (let i = 0; i < 12; i++) { await yieldToMain(); busy(15 * cpu()); }
+    say("Still not found, but the page kept responding: the same work ran as 12 small tasks.");
+  });
+  const suggestions = `<h4>Pages you might be looking for</h4><ul><li>Largest Contentful Paint</li><li>Interaction to Next Paint</li><li>Cumulative Layout Shift</li></ul>`;
+  $("loadSugg").addEventListener("click", () => {
+    const box = $("sugg");
+    if (box.firstChild) { box.innerHTML = ""; say("Removed right after your click: that shift is excluded from CLS."); return; }
+    say("Loading suggestions…");
+    setTimeout(() => {
+      box.innerHTML = `<div class="sugg">${suggestions}</div>`;
+      say("They arrived 700 ms after your click, past the 500 ms grace period, so the shift counts. Click again to remove them.");
+    }, 700);
+  });
+  $("loadReserved").addEventListener("click", () => {
+    const box = $("reserved");
+    if (box.querySelector(".sugg")) return;
+    say("Loading suggestions…");
+    setTimeout(() => {
+      box.innerHTML = `<div class="sugg">${suggestions}</div>`;
+      say("Same suggestions, same delay, no shift: the space was already there.");
+    }, 700);
+  });
+  // A late banner, as late banners are.
+  addEventListener("load", () => setTimeout(() => {
+    $("lateSlot").innerHTML = `<div class="dym">Did you mean <a href="/CoreWebVitals/LCP" target="_top">/CoreWebVitals/LCP</a>?</div>`;
+  }, 1500));
+
+  // ---- Measurements ------------------------------------------------------
+  const state = { lcp: null, cls: 0, shifts: [], interactions: new Map(), log: "int" };
+
+  if (supported.includes("largest-contentful-paint")) {
+    new PerformanceObserver((list) => {
+      const e = list.getEntries().at(-1);
+      state.lcp = { value: e.startTime, el: e.element, size: e.size };
+      render();
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  }
+
+  if (supported.includes("layout-shift")) {
+    let sess = 0, first = 0, last = 0;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        state.shifts.push(e);
+        if (e.hadRecentInput) continue;
+        if (sess && e.startTime - last < 1000 && e.startTime - first < 5000) { sess += e.value; last = e.startTime; }
+        else { sess = e.value; first = last = e.startTime; }
+        state.cls = Math.max(state.cls, sess);
+      }
+      render();
+    }).observe({ type: "layout-shift", buffered: true });
+  }
+
+  if (supported.includes("event")) {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (!e.interactionId) continue;
+        // Interactions with the DevTools side of the demo do not belong to the page.
+        // A null target is a node that is gone, here the rows of this panel.
+        if (!e.target || e.target.closest(".dt")) continue;
+        // One interaction fires several events (pointerdown, pointerup, click).
+        // Like web-vitals: the longest gives the duration, all of them give the phases.
+        const it = state.interactions.get(e.interactionId) || { entries: [] };
+        it.entries.push(e);
+        const longest = it.entries.reduce((a, b) => (b.duration > a.duration ? b : a));
+        it.name = longest.name;
+        it.target = it.entries.find((x) => x.target)?.target;
+        it.startTime = Math.min(...it.entries.map((x) => x.startTime));
+        it.duration = longest.duration;
+        it.processingStart = Math.min(...it.entries.map((x) => x.processingStart));
+        it.processingEnd = Math.max(...it.entries.map((x) => x.processingEnd));
+        it.interactionId = e.interactionId;
+        state.interactions.set(e.interactionId, it);
+      }
+      render();
+    }).observe({ type: "event", durationThreshold: 16, buffered: true });
+  }
+
+  function inp() {
+    const all = [...state.interactions.values()].map((e) => e.duration).sort((a, b) => b - a);
+    if (!all.length) return null;
+    return all[Math.min(all.length - 1, Math.floor(all.length / 50))];
+  }
+  function worst() {
+    return [...state.interactions.values()].sort((a, b) => b.duration - a.duration)[0];
+  }
+
+  function card(id, value, cls, detail, note) {
+    const c = $(id);
+    c.querySelector(".cv").innerHTML = value;
+    c.querySelector(".cv").className = "cv " + (cls || "");
+    c.querySelector(".cd").innerHTML = detail;
+    c.querySelector(".cn").innerHTML = note;
+  }
+
+  function render() {
+    if (!supported.includes("largest-contentful-paint")) {
+      card("cLcp", "n/a", "", "This browser does not report LCP.", "LCP, CLS and INP come from Chromium APIs. Open this page in Chrome or Edge.");
+    } else if (state.lcp) {
+      const r = rate(state.lcp.value, 2500, 4000);
+      card("cLcp", fmtMs(state.lcp.value), r, `Your local LCP value of ${fmtMs(state.lcp.value)} is ${words[r]}.`,
+        `LCP element: <code>${esc(sel(state.lcp.el))}</code>. The largest thing on this page is the error, so the error is your LCP. It stops updating after your first interaction.`);
+    }
+    if (supported.includes("layout-shift")) {
+      const r = rate(state.cls, 0.1, 0.25);
+      const counted = state.shifts.filter((s) => !s.hadRecentInput).length;
+      card("cCls", state.cls.toFixed(3), r, `Your local CLS value of ${state.cls.toFixed(3)} is ${words[r]}.`,
+        counted ? `${counted} shift${counted > 1 ? "s" : ""} counted. Content that arrives late and has no space saved pushes everything below it.`
+          : "Nothing has moved yet. Wait a moment: something always arrives late.");
+    }
+    if (supported.includes("event")) {
+      const v = inp();
+      if (v == null) card("cInp", "&ndash;", "", "Interact with the page to measure INP.", "Try both search buttons. Same work, different shape.");
+      else {
+        const r = rate(v, 200, 500);
+        const w = worst();
+        card("cInp", fmtMs(v), r, `Your local INP value of ${fmtMs(v)} is ${words[r]}.`,
+          `Interaction: <code>${w.name.startsWith("key") ? "keyboard" : "pointer"}</code> on <code>${esc(sel(w.target))}</code>. INP is close to your slowest interaction, so one long task is enough to ruin it.`);
+      }
+    }
+    renderLog();
+  }
+
+  const open = new Set();
+  function renderLog() {
+    const ul = $("log");
+    const items = [];
+    if (state.log === "int") {
+      const list = [...state.interactions.values()].sort((a, b) => a.startTime - b.startTime);
+      if (!list.length) items.push(`<li class="empty">No interactions over 16 ms yet. Click a button on the page.</li>`);
+      for (const e of list) {
+        const delay = e.processingStart - e.startTime;
+        const proc = e.processingEnd - e.processingStart;
+        const pres = Math.max(0, e.startTime + e.duration - e.processingEnd);
+        const tot = delay + proc + pres || 1;
+        const r = rate(e.duration, 200, 500);
+        const id = e.interactionId;
+        items.push(`<li><button class="row${open.has(id) ? " open" : ""}" data-id="${id}" aria-expanded="${open.has(id)}">
+          <span class="type">${e.name.startsWith("key") ? "keyboard" : "pointer"}</span>
+          <span class="mono">${esc(sel(e.target))}</span><span class="val ${r}">${fmtMs(e.duration)}</span></button>
+          <div class="phases">
+            <div class="pbar"><i style="width:${(delay / tot) * 100}%"></i><i style="width:${(proc / tot) * 100}%"></i><i style="width:${(pres / tot) * 100}%"></i></div>
+            <div class="plist">
+              <span class="sw" style="background:#8f9399"></span><span>Input delay</span><span class="v">${fmtMs(delay)}</span>
+              <span class="sw" style="background:#f0c24b"></span><span>Processing duration</span><span class="v">${fmtMs(proc)}</span>
+              <span class="sw" style="background:#a384e6"></span><span>Presentation delay</span><span class="v">${fmtMs(pres)}</span>
+            </div>
+            <p class="hint">${proc > 100 ? "Most of it is processing: the click handler itself ran as one long task. Split it and yield." : delay > 50 ? "Most of it is input delay: something else was running when you clicked." : "Fast: the handler did a little work and let the browser paint."}</p>
+          </div></li>`);
+      }
+    } else {
+      if (!state.shifts.length) items.push(`<li class="empty">No layout shifts yet.</li>`);
+      for (const s of state.shifts) {
+        const src = s.sources && s.sources[0] ? sel(s.sources[0].node) : "unknown";
+        items.push(`<li><div class="row static${s.hadRecentInput ? " excluded" : ""}"><span class="type">${fmtMs(s.startTime)}</span>
+          <span class="mono">${esc(src)}${s.hadRecentInput ? " &middot; within 500 ms of an input, excluded" : ""}</span>
+          <span class="val ${s.hadRecentInput ? "" : rate(s.value, 0.1, 0.25)}">${s.value.toFixed(4)}</span></div></li>`);
+      }
+    }
+    ul.innerHTML = items.join("");
+  }
+  $("log").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".row[data-id]");
+    if (!b) return;
+    const id = Number(b.dataset.id);
+    open.has(id) ? open.delete(id) : open.add(id);
+    renderLog();
+  });
+  document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => {
+    state.log = b.dataset.log;
+    document.querySelectorAll("[data-log]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    renderLog();
+  }));
+  render();
+})();
+</script>
+</body>
+</html>

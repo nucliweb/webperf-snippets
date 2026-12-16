@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="devtools.css">
+<title>404 · Page not found · Zoom in</title>
+<style>
+.ov-wrap { height: 64px; flex: none; position: relative; border-bottom: 1px solid var(--border); }
+.ov-wrap canvas { display: block; width: 100%; height: 100%; cursor: col-resize; touch-action: none; }
+.ov-label { position: absolute; right: 6px; top: 4px; font-size: 9px; color: var(--faint); pointer-events: none; }
+.fl-wrap { flex: 1; min-height: 240px; position: relative; }
+.fl-wrap canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.fl-wrap canvas.drag { cursor: grabbing; }
+.hint {
+  position: absolute; left: 12px; bottom: 12px; max-width: 420px; pointer-events: none;
+  background: #2d2d2df0; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 20px #0008;
+}
+.hint b { display: block; font-size: 13px; margin-bottom: 3px; }
+.hint span { color: var(--dim); }
+.found {
+  position: absolute; right: 14px; bottom: 14px; width: 330px; display: none;
+  background: #2d2d2d; border: 1px solid var(--good); border-radius: 8px; padding: 12px 14px; box-shadow: 0 6px 20px #0009;
+}
+.found.on { display: block; animation: pop .25s ease-out; }
+@keyframes pop { from { transform: translateY(8px); opacity: 0; } }
+.found .k { font: 600 11px var(--mono); color: var(--good); }
+.found h2 { margin: 4px 0 6px; font-size: 18px; }
+.found p { margin: 0 0 8px; color: var(--dim); }
+.drawer { height: 200px; flex: none; border-top: 1px solid var(--border); display: flex; flex-direction: column; background: var(--panel); }
+.drawer-tabs { display: flex; align-items: center; height: 26px; border-bottom: 1px solid var(--border); flex: none; }
+.drawer-tabs span { padding: 0 12px; color: var(--faint); height: 100%; display: flex; align-items: center; }
+.drawer-tabs span.on { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.drawer-tabs .range { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+.drawer-body { flex: 1; overflow: auto; }
+.bu { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.bu th { text-align: left; font-weight: 500; color: var(--dim); border-bottom: 1px solid var(--border); padding: 3px 10px; position: sticky; top: 0; background: var(--panel); }
+.bu td { padding: 2px 10px; border-bottom: 1px solid var(--border-soft); white-space: nowrap; }
+.bu td.num { text-align: right; width: 120px; position: relative; }
+.bu td.num i { position: absolute; left: 0; top: 2px; bottom: 2px; background: #7cacf833; }
+.bu td.num span { position: relative; }
+.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; vertical-align: -1px; margin-right: 6px; }
+</style>
+</head>
+<body>
+<div class="dt">
+<div data-devtools="tabs"></div>
+<div data-devtools="toolbar"></div>
+<div class="dt-body">
+  <div class="ov-wrap"><canvas id="ov" aria-label="Overview of CPU activity. Drag to select a range, double-click to reset." role="img"></canvas><span class="ov-label">CPU</span></div>
+  <div class="fl-wrap">
+    <canvas id="fl" tabindex="0" aria-label="Flame chart of the main thread. Zoom with the wheel or W and S, pan with A and D or by dragging." role="img"></canvas>
+    <div class="hint" id="hint"><b>404 &middot; Page not found</b><span>Something happened at 6.2 s, and it is in there somewhere. Find it: drag across the spike in the overview, zoom with the wheel or <kbd>W</kbd> <kbd>S</kbd>, pan with <kbd>A</kbd> <kbd>D</kbd> or by dragging. Double-click an entry to zoom to it.</span></div>
+    <div class="found" id="found" aria-live="polite"></div>
+  </div>
+  <div class="drawer">
+    <div class="drawer-tabs" aria-hidden="true"><span>Summary</span><span class="on">Bottom-up</span><span>Call tree</span><span>Event log</span><span class="range" id="range"></span></div>
+    <div class="drawer-body" id="bu"></div>
+  </div>
+</div>
+<div data-devtools="status"></div>
+</div>
+<script src="devtools.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fmt = (v) => (v >= 1000 ? (v / 1000).toFixed(2) + " s" : v >= 10 ? v.toFixed(1) + " ms" : v.toFixed(2) + " ms");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---- Deterministic recording --------------------------------------------
+  let seed = 404;
+  const R = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = (a) => a[Math.floor(R() * a.length)];
+  const TOTAL = 10000, MIN_SPAN = 0.5, ROW = 18, TOP = 42;
+  const JS = ["#e8c15e", "#e6a970", "#c9d46b", "#86c8a5", "#8fb8e8", "#d49ad4", "#e39191", "#a7d17a"];
+  const NAMES = ["(anonymous)", "dispatch", "setState", "render", "commit", "reconcile", "useMemo", "forEach", "map", "JSON.parse", "fetchData", "onScroll", "flush", "observe", "measure", "getBoundingClientRect", "updateTitle", "lazyLoad", "track", "debounce"];
+  const ROOTS = ["Timer fired", "Event: scroll", "Animation frame fired", "Function call", "Run microtasks", "Event: pointermove"];
+  const E = [];
+  const add = (s, d, depth, name, color) => { const e = { s, d, depth, name, color }; E.push(e); return e; };
+
+  function gen(s, d, depth, maxDepth) {
+    if (depth > maxDepth || d < 0.3) return;
+    let t = s + d * R() * 0.08;
+    const end = s + d;
+    while (t < end - 0.2) {
+      const cd = Math.min(end - t, d * (0.15 + R() * 0.7));
+      if (cd < 0.2) break;
+      add(t, cd, depth, pick(NAMES), pick(JS));
+      gen(t, cd, depth + 1, maxDepth);
+      t += cd + d * R() * 0.1;
+      if (R() < 0.35) break;
+    }
+  }
+  function task(s, d) {
+    add(s, d, 0, "Task", "#8f9399");
+    add(s + d * 0.01, d * 0.97, 1, pick(ROOTS), "#f0c24b");
+    gen(s + d * 0.02, d * 0.94, 2, 2 + Math.floor(R() * 5));
+  }
+
+  // Background: ordinary small tasks
+  for (let t = 40; t < TOTAL - 50;) {
+    let s = t + 20 + R() * 380;
+    const d = R() < 0.86 ? 2 + R() * 25 : 30 + R() * 60;
+    if (s + d > 6120 && s < 6560) s = 6560;
+    task(s, d);
+    t = s + d;
+  }
+
+  // The spike
+  const SP = 6200;
+  add(SP, 300, 0, "Task", "#8f9399").long = true;
+  add(SP + 1, 297, 1, "Event: popstate", "#f0c24b");
+  add(SP + 3, 292, 2, "router.navigate", "#e6a970");
+  add(SP + 6, 90, 3, "matchRoute", "#86c8a5"); gen(SP + 7, 88, 4, 7);
+  const NF = add(SP + 100, 72, 3, "renderNotFound", "#e39191");
+  add(SP + 176, 114, 3, "commit", "#8fb8e8"); gen(SP + 178, 110, 4, 7);
+  // The 404, drawn with entries of not-found.js
+  const ROWS = ["1.1.111.1.1", "1.1.1.1.1.1", "1.1.1.1.1.1", "111.1.1.111", "..1.1.1...1", "..1.1.1...1", "..1.111...1"];
+  const COLW = [1, 1, 1, 0.55, 1, 1, 1, 0.55, 1, 1, 1];
+  const G0 = NF.s + 1, unit = (NF.d - 2) / COLW.reduce((a, b) => a + b, 0);
+  const colX = COLW.reduce((acc, w, i) => (acc.push(i ? acc[i - 1] + COLW[i - 1] * unit : G0), acc), []);
+  ROWS.forEach((row, r) => {
+    for (let c = 0; c < 11; c++) {
+      if (row[c] !== "1") continue;
+      let e = c;
+      while (e + 1 < 11 && row[e + 1] === "1") e++;
+      const s = colX[c] + 0.15;
+      add(s, colX[e] + COLW[e] * unit - 0.15 - s, 4 + r, c < 3 ? "four" : c < 8 ? "zero" : "four", "#f0c24b").glyph = true;
+      c = e;
+    }
+  });
+
+  // Self time: duration minus the children that fit inside it.
+  const byDepth = [];
+  for (const e of E) (byDepth[e.depth] ||= []).push(e);
+  byDepth.forEach((l) => l.sort((a, b) => a.s - b.s));
+  for (const e of E) {
+    const kids = (byDepth[e.depth + 1] || []).filter((c) => c.s >= e.s && c.s + c.d <= e.s + e.d + 1e-6);
+    e.self = Math.max(0, e.d - kids.reduce((a, c) => a + c.d, 0));
+  }
+  const MAXD = byDepth.length;
+
+  // ---- View ----------------------------------------------------------------
+  const view = { a: 0, b: TOTAL };
+  const ov = $("ov"), fl = $("fl");
+  const octx = ov.getContext("2d"), fctx = fl.getContext("2d");
+  let OW = 0, OH = 0, FW = 0, FH = 0, hatch;
+
+  function size(c, ctx) {
+    const r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    c.width = r.width * dpr; c.height = r.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return [r.width, r.height];
+  }
+  function resize() {
+    [OW, OH] = size(ov, octx);
+    [FW, FH] = size(fl, fctx);
+    const p = document.createElement("canvas"); p.width = p.height = 8;
+    const x = p.getContext("2d"); x.strokeStyle = "#e8453c"; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(-2, 10); x.lineTo(10, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.moveTo(-2, 2); x.lineTo(2, -2); x.stroke();
+    hatch = fctx.createPattern(p, "repeat");
+    buckets();
+    draw();
+  }
+
+  function clampView(a, b) {
+    let span = Math.min(TOTAL, Math.max(MIN_SPAN, b - a));
+    a = Math.max(0, Math.min(TOTAL - span, a));
+    return [a, a + span];
+  }
+  function setView(a, b) { [view.a, view.b] = clampView(a, b); draw(); }
+  let anim = 0;
+  function animateTo(a, b) {
+    [a, b] = clampView(a, b);
+    if (reduce) return setView(a, b);
+    const fa = view.a, fb = view.b, t0 = performance.now(), id = ++anim;
+    const step = (now) => {
+      if (id !== anim) return;
+      const k = Math.min(1, (now - t0) / 260), e = 1 - Math.pow(1 - k, 3);
+      // Interpolate in log space so a big zoom feels even.
+      const sa = Math.log(fb - fa), sb = Math.log(b - a);
+      const span = Math.exp(sa + (sb - sa) * e);
+      const ca = (fa + fb) / 2, cb = (a + b) / 2, c = ca + (cb - ca) * e;
+      setView(c - span / 2, c + span / 2);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ---- Overview --------------------------------------------------------------
+  let busy = [];
+  function buckets() {
+    const n = Math.max(1, Math.floor(OW));
+    busy = new Array(n).fill(0);
+    const bw = TOTAL / n;
+    for (const e of byDepth[0]) {
+      for (let i = Math.floor(e.s / bw); i <= Math.min(n - 1, Math.floor((e.s + e.d) / bw)); i++) {
+        const lo = i * bw, hi = lo + bw;
+        busy[i] += Math.max(0, Math.min(hi, e.s + e.d) - Math.max(lo, e.s)) / bw;
+      }
+    }
+  }
+  let sel = null;
+  function drawOverview() {
+    octx.clearRect(0, 0, OW, OH);
+    const h = OH - 8;
+    octx.fillStyle = "#f0c24b";
+    busy.forEach((v, i) => { if (v > 0) { const bh = Math.max(1, Math.min(1, v * 1.6) * h); octx.fillRect(i, OH - bh, 1, bh); } });
+    const xa = (view.a / TOTAL) * OW, xb = (view.b / TOTAL) * OW;
+    octx.fillStyle = "#1f1f1fb0";
+    octx.fillRect(0, 0, xa, OH); octx.fillRect(xb, 0, OW - xb, OH);
+    octx.fillStyle = "#7cacf8";
+    octx.fillRect(xa, 0, 1, OH); octx.fillRect(Math.max(xa + 1, xb - 1), 0, 1, OH);
+    if (sel) {
+      octx.fillStyle = "#7cacf833";
+      octx.fillRect(Math.min(sel.x0, sel.x1), 0, Math.abs(sel.x1 - sel.x0), OH);
+    }
+  }
+
+  // ---- Flame chart -----------------------------------------------------------
+  function niceStep(span, px) {
+    const raw = span / Math.max(2, px / 110);
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw);
+  }
+  const X = (t) => ((t - view.a) / (view.b - view.a)) * FW;
+
+  function drawFlame() {
+    const c = fctx;
+    c.clearRect(0, 0, FW, FH);
+    c.font = "11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+    c.textBaseline = "middle";
+    const span = view.b - view.a;
+    const step = niceStep(span, FW);
+    for (let t = Math.ceil(view.a / step) * step; t < view.b; t += step) {
+      const x = X(t);
+      c.fillStyle = "#ffffff12"; c.fillRect(x, 0, 1, FH);
+      c.fillStyle = "#a8a8a8";
+      const label = step >= 1000 ? (t / 1000).toFixed(0) + " s" : step >= 1 ? (t >= 1000 ? (t / 1000).toFixed(step >= 100 ? 1 : step >= 10 ? 2 : 3) + " s" : t.toFixed(0) + " ms") : t.toFixed(2) + " ms";
+      c.fillText(label, x + 3, 10);
+    }
+    c.fillStyle = "#474747"; c.fillRect(0, 19, FW, 1);
+    c.fillStyle = "#2b2b2bdd"; c.fillRect(0, 20, FW, 20);
+    c.fillStyle = "#a8a8a8"; c.fillText("▼", 8, 30);
+    c.fillStyle = "#e3e3e3"; c.fillText("Main — webperf-snippets.net" + window.__path, 22, 30);
+
+    const k = FW / span;
+    for (let d = 0; d < MAXD; d++) {
+      const y = TOP + d * ROW;
+      if (y > FH) break;
+      for (const e of byDepth[d] || []) {
+        if (e.s + e.d < view.a || e.s > view.b) continue;
+        const x = (e.s - view.a) * k, w = e.d * k;
+        if (w < 0.5 && d > 0) continue;
+        c.fillStyle = e.color;
+        c.fillRect(x, y, Math.max(w, 1), ROW - 1);
+        if (e.long && w > 4) {
+          const hx = (e.s + 50 - view.a) * k;
+          c.fillStyle = hatch; c.fillRect(Math.max(x, hx), y, x + w - Math.max(x, hx), ROW - 1);
+          c.fillStyle = "#e8453c";
+          c.beginPath(); c.moveTo(x + w - 8, y); c.lineTo(x + w, y); c.lineTo(x + w, y + 8); c.fill();
+        }
+        if (w > 28) {
+          const tx = Math.max(x, 0) + 3, tw = Math.min(x + w, FW) - tx - 3;
+          if (tw > 10) {
+            c.save(); c.beginPath(); c.rect(tx, y, tw, ROW); c.clip();
+            c.fillStyle = "#1d1d1d"; c.fillText(e.name, tx, y + ROW / 2);
+            c.restore();
+          }
+        }
+      }
+    }
+    if (hover) {
+      const e = hover;
+      c.strokeStyle = "#fff"; c.lineWidth = 1.5;
+      c.strokeRect((e.s - view.a) * k + 0.5, TOP + e.depth * ROW + 0.5, Math.max(1, e.d * k) - 1, ROW - 2);
+    }
+  }
+
+  // ---- Bottom-up for the visible range ----------------------------------------
+  let buTimer = 0;
+  function bottomUp() {
+    clearTimeout(buTimer);
+    buTimer = setTimeout(() => {
+      const agg = new Map();
+      for (const e of E) {
+        const o = Math.min(view.b, e.s + e.d) - Math.max(view.a, e.s);
+        if (o <= 0) continue;
+        const f = o / e.d;
+        const a = agg.get(e.name) || { name: e.name, self: 0, total: 0, color: e.color };
+        a.self += e.self * f; a.total += o;
+        agg.set(e.name, a);
+      }
+      const rows = [...agg.values()].filter((r) => r.name !== "Task").sort((a, b) => b.self - a.self).slice(0, 14);
+      const max = rows[0] ? rows[0].self : 1;
+      $("bu").innerHTML = `<table class="bu"><thead><tr><th>Self time</th><th>Total time</th><th>Activity</th></tr></thead><tbody>${rows.map((r) =>
+        `<tr><td class="num"><i style="width:${(r.self / max) * 100}%"></i><span>${fmt(r.self)}</span></td><td class="num"><span>${fmt(r.total)}</span></td><td><span class="sw" style="background:${r.color}"></span>${esc(r.name)}</td></tr>`).join("")}</tbody></table>`;
+      $("range").textContent = `Range: ${fmt(view.a)} – ${fmt(view.b)}`;
+    }, 60);
+  }
+
+  // ---- The reveal --------------------------------------------------------------
+  let found = false;
+  function checkFound() {
+    if (found) return;
+    const w = NF.d * (FW / (view.b - view.a));
+    const x = X(NF.s);
+    if (w >= FW * 0.25 && x >= -2 && x + w <= FW + 2) {
+      found = true;
+      $("hint").style.display = "none";
+      $("found").innerHTML = `<div class="k">FOUND IT</div><h2>404 &middot; Page not found</h2>
+        <p>Inside <b style="color:var(--text)">renderNotFound()</b>, ${fmt(NF.d)} at ${fmt(NF.s)}, under a 300 ms long task.</p>
+        <p>That is how you debug any long task: find the spike in the overview, zoom in, read the stack. Look at the Bottom-up tab below: the functions with the most self time are the ones doing the work.</p>
+        <a href="/" target="_top">Back to home</a>`;
+      $("found").classList.add("on");
+    }
+  }
+
+  function draw() { drawOverview(); drawFlame(); bottomUp(); checkFound(); }
+
+  // ---- Input: flame chart ------------------------------------------------------
+  let hover = null, drag = null;
+  function hit(x, y) {
+    const d = Math.floor((y - TOP) / ROW);
+    if (d < 0 || d >= MAXD) return null;
+    const t = view.a + (x / FW) * (view.b - view.a);
+    const tol = 2 * ((view.b - view.a) / FW);
+    return (byDepth[d] || []).find((e) => t >= e.s - tol && t <= e.s + e.d + tol) || null;
+  }
+  function zoomAt(x, factor) {
+    const span = view.b - view.a, t = view.a + (x / FW) * span;
+    const ns = Math.min(TOTAL, Math.max(MIN_SPAN, span * factor));
+    setView(t - (x / FW) * ns, t - (x / FW) * ns + ns);
+  }
+  fl.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    anim++;
+    const r = fl.getBoundingClientRect();
+    const span = view.b - view.a;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      setView(view.a + (dx / FW) * span, view.b + (dx / FW) * span);
+    } else zoomAt(e.clientX - r.left, Math.exp(e.deltaY * 0.0025));
+  }, { passive: false });
+  fl.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, a: view.a, b: view.b, moved: false }; fl.setPointerCapture(e.pointerId); });
+  fl.addEventListener("pointermove", (e) => {
+    const r = fl.getBoundingClientRect();
+    if (drag) {
+      const dx = e.clientX - drag.x;
+      if (Math.abs(dx) > 2) { drag.moved = true; fl.classList.add("drag"); window.__tip.hide(); }
+      const dt = (dx / FW) * (drag.b - drag.a);
+      setView(drag.a - dt, drag.b - dt);
+      return;
+    }
+    const h = hit(e.clientX - r.left, e.clientY - r.top);
+    if (h !== hover) { hover = h; drawFlame(); }
+    if (h) {
+      window.__tip.show(`<span class="t-dur">${fmt(h.d)}</span><b>${esc(h.name)}</b><span class="t-note">Self time ${fmt(h.self)}</span>` +
+        (h.long ? `<span class="t-warn">Long task took ${fmt(h.d)}, ${fmt(h.d - 50)} over the 50 ms limit.</span>` : "") +
+        (h.glyph ? `<span class="t-note">not-found.js</span>` : ""), e.clientX, e.clientY);
+    } else window.__tip.hide();
+  });
+  const endDrag = () => { drag = null; fl.classList.remove("drag"); };
+  fl.addEventListener("pointerup", endDrag);
+  fl.addEventListener("pointercancel", endDrag);
+  fl.addEventListener("pointerleave", () => { window.__tip.hide(); if (hover) { hover = null; drawFlame(); } });
+  fl.addEventListener("dblclick", (e) => {
+    const r = fl.getBoundingClientRect();
+    const h = hit(e.clientX - r.left, e.clientY - r.top);
+    if (h) animateTo(h.s - h.d * 0.15, h.s + h.d * 1.15);
+  });
+  addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea")) return;
+    const span = view.b - view.a, k = e.key.toLowerCase();
+    if (k === "w") { anim++; zoomAt(FW / 2, 0.75); }
+    else if (k === "s") { anim++; zoomAt(FW / 2, 1.33); }
+    else if (k === "a") { anim++; setView(view.a - span * 0.12, view.b - span * 0.12); }
+    else if (k === "d") { anim++; setView(view.a + span * 0.12, view.b + span * 0.12); }
+  });
+
+  // ---- Input: overview ---------------------------------------------------------
+  ov.addEventListener("pointerdown", (e) => {
+    const r = ov.getBoundingClientRect();
+    sel = { x0: e.clientX - r.left, x1: e.clientX - r.left };
+    ov.setPointerCapture(e.pointerId);
+  });
+  ov.addEventListener("pointermove", (e) => {
+    if (!sel) return;
+    sel.x1 = Math.max(0, Math.min(OW, e.clientX - ov.getBoundingClientRect().left));
+    drawOverview();
+  });
+  ov.addEventListener("pointerup", () => {
+    if (!sel) return;
+    const a = (Math.min(sel.x0, sel.x1) / OW) * TOTAL, b = (Math.max(sel.x0, sel.x1) / OW) * TOTAL;
+    const span = view.b - view.a;
+    sel = null;
+    if (b - a > (4 / OW) * TOTAL) animateTo(a, b);
+    else animateTo(a - span / 2, a + span / 2);
+  });
+  ov.addEventListener("dblclick", () => animateTo(0, TOTAL));
+
+  new ResizeObserver(resize).observe(fl);
+  resize();
+})();
+</script>
+</body>
+</html>

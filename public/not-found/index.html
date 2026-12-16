@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="devtools.css">
+<title>404 · Six ideas from the Performance panel</title>
+<style>
+body { overflow: auto; }
+.dt { height: auto; min-height: 100vh; }
+.wrap { padding: 28px clamp(16px, 4vw, 48px) 40px; max-width: 1180px; }
+h1 { font: 600 26px var(--mono); margin: 0; color: var(--poor); }
+.lead { color: var(--dim); font-size: 14px; max-width: 72ch; margin: 8px 0 22px; }
+.lead b { color: var(--text); font-weight: 500; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.card { display: block; text-decoration: none; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+.card:hover { border-color: var(--accent); }
+.card .n { font: 600 11px var(--mono); color: var(--accent); }
+.card h2 { font-size: 16px; font-weight: 600; margin: 4px 0 6px; }
+.card p { margin: 0 0 8px; color: var(--dim); font-size: 13px; }
+.card .t { font-size: 12px; color: var(--text); }
+.card .t span { color: var(--dim); }
+.card code { font: 12px var(--mono); }
+.row { display: flex; gap: 10px; align-items: center; margin-top: 22px; flex-wrap: wrap; color: var(--dim); }
+.btn { background: var(--accent); color: #1d1d1d; border: 0; border-radius: 6px; padding: 7px 16px; font-weight: 600; cursor: pointer; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="dt">
+<div data-devtools="tabs"></div>
+<div class="dt-body">
+  <div class="wrap">
+    <h1>404 &middot; Page not found</h1>
+    <p class="lead">Six ideas for the 404 page of WebPerf Snippets, all built on the <b>Performance panel of Chrome DevTools</b>. Each one is a self-contained file. Inside any of them, <kbd>[</kbd> and <kbd>]</kbd> go to the previous and next idea, <kbd>1</kbd>&ndash;<kbd>6</kbd> jump to one, <kbd>R</kbd> opens a random one and <kbd>0</kbd> comes back here.</p>
+    <div class="grid">
+      <a class="card" href="1-flame-chart.html"><div class="n">1</div><h2>The recording</h2><p>A trace of the missing page. The flame chart of its long task spells 404; every entry explains itself.</p><div class="t"><span>Teaches:</span> long tasks, self and total time, forced reflow, LCP render delay.</div></a>
+      <a class="card" href="2-live-metrics.html"><div class="n">2</div><h2>Live metrics</h2><p>The 404 measures itself for real, as the Live metrics view does. Buttons that block, yield and shift.</p><div class="t"><span>Teaches:</span> LCP element, CLS and its 500 ms grace period, INP phases.</div></a>
+      <a class="card" href="3-missing-mark.html"><div class="n">3</div><h2>The missing mark</h2><p>The real error of <code>performance.measure()</code> without its end mark. A console to mark the page found.</p><div class="t"><span>Teaches:</span> the User Timing API and the Timings track.</div></a>
+      <a class="card" href="4-long-task-hunter.html"><div class="n">4</div><h2>Long task hunter</h2><p>A 45 second game: split long tasks with scheduler.yield() before inputs land on them.</p><div class="t"><span>Teaches:</span> input delay, yielding, how INP is computed.</div></a>
+      <a class="card" href="5-zoom-reveal.html"><div class="n">5</div><h2>Zoom in</h2><p>Ten seconds of main thread and one spike. The 404 is inside it, visible only when you zoom in.</p><div class="t"><span>Teaches:</span> navigating a trace, overview selection, Bottom-up.</div></a>
+      <a class="card" href="6-filmstrip.html"><div class="n">6</div><h2>Filmstrip</h2><p>The screenshots of the page loading, then realizing it does not exist. Scrub through them.</p><div class="t"><span>Teaches:</span> FCP, LCP candidates, removed elements, CLS.</div></a>
+    </div>
+    <div class="row"><a class="btn" id="rnd" href="#">Open a random one</a><span>That is how the 404 could choose one on each visit.</span></div>
+  </div>
+</div>
+<div data-devtools="status"></div>
+</div>
+<script src="devtools.js"></script>
+<script>
+  document.getElementById("rnd").addEventListener("click", (e) => {
+    e.preventDefault();
+    const n = 1 + Math.floor(Math.random() * 6);
+    document.querySelector(`.card:nth-child(${n})`).click();
+  });
+  document.querySelector("[data-demo-n]").textContent = "All demos";
+</script>
+</body>
+</html>
