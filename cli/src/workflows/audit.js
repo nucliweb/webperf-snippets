@@ -15,6 +15,7 @@ export const auditWorkflow = {
     { id: "priority-hints", path: "Loading/Priority-Hints-Audit" },
     { id: "critical-css", path: "Loading/Critical-CSS-Detection" },
     { id: "ttfb", path: "Loading/TTFB-Sub-Parts" },
+    { id: "redirects", path: "Loading/Client-Side-Redirect-Detection" },
     { id: "script-parties", path: "Loading/First-And-Third-Party-Script-Info" },
     { id: "script-loading", path: "Loading/Script-Loading" },
     { id: "compression", path: "Loading/Compression-Audit" },

@@ -1547,8 +1547,8 @@ Each issue names its resource in `target`, except `header-coverage`. `id` repeat
 |------|----------|------|
 | `server-redirects` | warning | Server-side redirects before the document |
 | `document-navigation` | error | Same-origin document navigations, likely a client-side redirect |
-| `same-origin-navigation` | warning | A same-origin referrer with another path |
-| `fast-minimal-navigation` | warning | A small same-origin page that loads fast, possibly a redirect page |
+| `same-origin-navigation` | info | A same-origin referrer with another path: a client-side redirect, or a click on a link of the same origin |
+| `fast-minimal-navigation` | info | A small page reached from the same origin that loads fast, possibly after a redirect page |
 
 ### Compression-Audit
 
