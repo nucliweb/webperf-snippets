@@ -147,17 +147,16 @@ The snippet checks multiple signals to detect client-side redirects:
 
 | Indicator                           | What it detects                                                                   | Severity   |
 | ----------------------------------- | --------------------------------------------------------------------------------- | ---------- |
-| **Same-origin navigation**          | Referrer from same domain, different path                                         | ⚠️ Warning |
+| **Same-origin navigation**          | Referrer from same domain, different path; a click on a link leaves the same trace | ℹ️ Info    |
 | **Document navigation**             | Same-origin page loads detected in Resource Timing (excludes third-party iframes) | 🔴 Error   |
 | **Redirect parameter**              | URL contains `?redirect=`, `?from=`, etc.                                         | ℹ️ Info    |
 | **SPA router detected**             | History API state present                                                         | ℹ️ Info    |
-| **Fast minimal-content navigation** | Small page (&lt;10KB) loaded quickly (&lt;500ms) - likely a redirect page         | ⚠️ Warning |
+| **Fast minimal-content navigation** | Small page (&lt;10KB) loaded quickly (&lt;500ms) - likely a redirect page         | ℹ️ Info    |
 
 ##### Severity levels
 
 - 🔴 **Error**: High-confidence client-side redirect detection - fix immediately
-- ⚠️ **Warning**: Likely redirect pattern - investigate
-- ℹ️ **Info**: Supporting evidence - may be normal behavior
+- ℹ️ **Info**: Supporting evidence - may be normal behavior. The page cannot tell a client-side redirect from a click on a link of the same origin: both leave a referrer of the same origin with another path
 
 ##### Example output
 
@@ -169,7 +168,7 @@ The snippet checks multiple signals to detect client-side redirects:
       url: https://example.com/es/
       duration: 2430.5ms
 
-   ⚠️ Same-origin navigation
+   ℹ️ Same-origin navigation
       from: /
       to: /es/
 ```

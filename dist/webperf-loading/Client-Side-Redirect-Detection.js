@@ -44,7 +44,7 @@
       type: "Same-origin navigation",
       from: referrerPath,
       to: currentPath,
-      severity: "warning"
+      severity: "info"
     });
   }
   if (documentNavigations.length > 0) {
@@ -78,7 +78,7 @@
     duration: domContentLoaded.toFixed(1) + "ms",
     size: (responseSize / 1024).toFixed(1) + " KB",
     note: "Small page that loads quickly - possible redirect page",
-    severity: "warning"
+    severity: "info"
   });
   if (indicators.length === 0) void 0; else {
     indicators.forEach((indicator, index) => {
@@ -131,10 +131,10 @@
       code: "document-navigation",
       severity: "error",
       message: `${documentNavigations.length} same-origin document navigation(s) detected, likely a client-side redirect`
-    } ] : [], ...indicators.filter(i => i.severity === "warning").map(i => ({
+    } ] : [], ...indicators.filter(i => i.code).map(i => ({
       code: i.code,
-      severity: "warning",
-      message: i.type
+      severity: i.severity,
+      message: i.code === "same-origin-navigation" ? `Same-origin navigation from ${i.from}: a link or a client-side redirect` : i.type
     })) ]
   };
 })();

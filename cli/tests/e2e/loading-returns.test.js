@@ -778,4 +778,20 @@ describe("Client-Side-Redirect-Detection", () => {
     expect(r.issues.some((i) => /document navigation/.test(i.message))).toBe(true);
     expect(JSON.stringify(r)).not.toContain(" — ");
   }, 30000);
+
+  it("reports a page reached from a same-origin link as info, not as a warning", async () => {
+    // A click on a link and a client-side redirect leave the same trace in the page: a referrer of the
+    // same origin with another path, so the snippet can only point at it
+    const r = await onPage("/slow-ttfb", async (page) => {
+      await page.evaluate(() => {
+        const link = Object.assign(document.createElement("a"), { id: "to-empty", href: "/empty", textContent: "empty" });
+        document.body.append(link);
+      });
+      await Promise.all([page.waitForURL("**/empty", { waitUntil: "load" }), page.click("#to-empty")]);
+      return page.evaluate(source("Loading/Client-Side-Redirect-Detection"));
+    });
+    expect(r.details.referrerPath).toBe("/slow-ttfb");
+    expect(r.issues).toContainEqual(expect.objectContaining({ code: "same-origin-navigation", severity: "info" }));
+    expect(r.issues.filter((i) => i.severity !== "info")).toEqual([]);
+  }, 30000);
 });
