@@ -8,5 +8,6 @@ export default {
   "LongTask": "Long Task",
   "Scroll-Performance": "Scroll Performance",
   "Forced-Synchronous-Layout": "Forced Synchronous Layout",
-  "DOM-Size-and-Depth": "DOM Size and Depth"
+  "DOM-Size-and-Depth": "DOM Size and Depth",
+  "WebMCP-Interaction-Timing": "WebMCP Interaction Timing"
 }

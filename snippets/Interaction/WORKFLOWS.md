@@ -168,6 +168,11 @@ This is a utility snippet, use results to:
 - Measure style/layout/paint phases
 - No automatic follow-up, use data to inform next steps
 
+### After WebMCP-Interaction-Timing.js
+
+- **If `webmcp-concurrent-inp-delay` is reported** → Inspect the event and callback timestamps in `items`, then run **Long-Animation-Frames-Script-Attribution.js** to see other work in those frames.
+- **If input delay is high with no measured overlap** → Run **Input-Latency-Breakdown.js** to compare interaction phases.
+
 ### Performance Budget Thresholds
 
 Use these thresholds to automatically trigger follow-up analysis:

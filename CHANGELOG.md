@@ -9,6 +9,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- [WebMCP interaction timing](https://webperf-snippets.net/Interaction/WebMCP-Interaction-Timing) reports tool activations, cancellations and native callback frames, and flags callbacks that overlap a delayed interaction.
 - The 404 page is a demo of the Performance panel of DevTools, one of six picked at random, each explaining what it shows: a recording whose flame chart spells 404, live metrics measured on the 404 page itself, a missing `page-found` mark with a console to add it, a game of splitting long tasks with `scheduler.yield()` before inputs land on them, which scores more the closer to the last moment, a trace that shows the 404 when you zoom in, and the filmstrip of a page that loads and then finds out it does not exist. `[` and `]` switch demos, `1` to `6` open one, `R` a random one and `0` the list of all of them; `?demo=` opens a given one, such as `/anything?demo=4`.
 - A demo on the [Oversized images](https://webperf-snippets.net/Media/Oversized-Images) page shows which file the browser picks from a `srcset` with `w` descriptors: four versions of the markup (correct, `w` without `sizes`, `sizes` in an order that leaves an entry unused, `sizes="100vw"` on a thumbnail), a viewport width and a pixel density, next to the file the slot needed.
 - The [Demos](https://webperf-snippets.net/demos) page lists every interactive demo, with what it shows, a link to open it and a link to the page that explains it.
