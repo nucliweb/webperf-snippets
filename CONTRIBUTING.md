@@ -26,6 +26,8 @@ The site runs on http://localhost:3000. Use `npm run dev` rather than `npx next 
 
 Every snippet starts with a failing test. `cli/tests/e2e/snippet-contract.test.js` runs every snippet and checks the shape of its result, so a new snippet is covered by it as soon as the file exists. What the contract cannot know is whether the result is right: write an e2e test in `cli/tests/e2e/<name>.test.js` that serves a page from `cli/tests/fixtures/` where you know the answer, runs the snippet in Chromium and checks the returned object. `cli/tests/e2e/dom-size.test.js` is a short example, and `cli/tests/helpers/contract.js` has the helpers to start the servers and run a snippet.
 
+A test that compares timings, such as a slower page against a faster one or the median run of a series, goes in the `TIMING` list of `cli/vitest.config.js`. Those files run after the others, one at a time: beside another test file that loads the CPU, a local page of 50 ms can measure over a second.
+
 ```bash
 npm run test:e2e --prefix cli -- dom-size
 ```

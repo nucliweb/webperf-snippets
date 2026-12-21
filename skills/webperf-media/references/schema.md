@@ -1241,7 +1241,8 @@ Returns buffered long tasks immediately. Ongoing tracking continues. `items` lis
       "format": "avif",
       "fetchpriority": "high",
       "loading": "(not set)",
-      "preloaded": true
+      "preloaded": true,
+      "preloadMismatch": null
     }
   },
   "items": [
@@ -1257,6 +1258,7 @@ Returns buffered long tasks immediately. Ongoing tracking continues. `items` lis
       "hasDimensions": true,
       "hasSrcset": false,
       "hasSizes": false,
+      "srcsetDescriptor": null,
       "inPicture": false,
       "issues": []
     }
@@ -1272,7 +1274,7 @@ Returns buffered long tasks immediately. Ongoing tracking continues. `items` lis
 
 #### Oversized-Images (async)
 
-Compares the pixels of each loaded image file with the pixels drawn (rendered size times `devicePixelRatio`, scaled by `object-fit`). `ratio` is file pixels per pixel drawn: `oversized` at 1.5 or more, `undersized` (blurry) under 0.9. `items` lists the flagged images, the most wasted pixels first (at most 50); `count` and `details` cover all of them. `wastedBytes` and `transferBytes` are `null` when the transfer size is hidden (cross-origin without `Timing-Allow-Origin`); `details.wastedBytes` counts each URL once. Images with a zero-size box, unloaded images and SVGs are counted in `details.skipped*`; an SVG is known by its extension, a `data:image/svg` URL, or, for a file of the same origin, the `contentType` of its resource entry. `selector` matches only the image of its item, built like `details.element` of LCP, so an image with no id or class has a path such as `div.partners > img:nth-of-type(3)` instead of `img`.
+Compares the pixels of each loaded image file with the pixels drawn (rendered size times `devicePixelRatio`, scaled by `object-fit`). `ratio` is file pixels per pixel drawn: `oversized` at 1.5 or more, `undersized` (blurry) under 0.9. `items` lists the flagged images, the most wasted pixels first (at most 50); `count` and `details` cover all of them. `wastedBytes` and `transferBytes` are `null` when the transfer size is hidden (cross-origin without `Timing-Allow-Origin`); `details.wastedBytes` counts each URL once. Images with a zero-size box, unloaded images and SVGs are counted in `details.skipped*`; an SVG is known by its extension, a `data:image/svg` URL, or, for a file of the same origin, the `contentType` of its resource entry. `selector` matches only the image of its item, built like `details.element` of LCP, so an image with no id or class has a path such as `div.partners > img:nth-of-type(3)` instead of `img`. An oversized item has a `cause`, read from the `srcset` that gave it its file (the `<source>` of its `<picture>` or the `<img>`): `no-srcset`, `srcset-without-sizes`, `sizes-too-large` (`sizes` declares at least 1.5 times the rendered width), `no-smaller-candidate`, or `null` when it cannot be told; `declaredWidth` is the width the browser resolved from `sizes`, from `naturalWidth`, with `w` descriptors only. Both are `null` for an undersized item.
 
 ```json
 {
@@ -1281,9 +1283,9 @@ Compares the pixels of each loaded image file with the pixels drawn (rendered si
   "count": 1,
   "details": { "devicePixelRatio": 2, "totalImages": 9, "imagesChecked": 7, "oversized": 1, "undersized": 0, "wastedPixels": 1800000, "wastedBytes": 1614610, "skippedHidden": 1, "skippedNotLoaded": 1, "skippedVector": 0 },
   "items": [
-    { "selector": "#hero", "url": "https://example.com/hero.png", "verdict": "oversized", "naturalWidth": 1600, "naturalHeight": 1200, "renderedWidth": 200, "renderedHeight": 150, "neededWidth": 400, "neededHeight": 300, "ratio": 4, "wastedPixels": 1800000, "transferBytes": 1922153, "wastedBytes": 1614610, "hasSrcset": false, "hasSizes": false }
+    { "selector": "#hero", "url": "https://example.com/hero.png", "verdict": "oversized", "naturalWidth": 1600, "naturalHeight": 1200, "renderedWidth": 200, "renderedHeight": 150, "neededWidth": 400, "neededHeight": 300, "ratio": 4, "wastedPixels": 1800000, "transferBytes": 1922153, "wastedBytes": 1614610, "hasSrcset": false, "hasSizes": false, "cause": "no-srcset", "declaredWidth": null }
   ],
-  "issues": [{ "severity": "warning", "message": "hero.png: 1600x1200 file for a 400x300 slot at 2x (4x too large, about 1577 KB wasted)" }]
+  "issues": [{ "severity": "warning", "message": "hero.png: 1600x1200 file for a 400x300 slot at 2x (4x too large, about 1577 KB wasted). One file for every size: add a srcset with smaller widths" }]
 }
 ```
 
@@ -1630,7 +1632,8 @@ Each issue about one hint names its URL in `target`.
 | `font-preload-no-crossorigin` | error | A font preload without `crossorigin`, which fetches the font twice |
 | `preconnect-no-crossorigin` | warning | Requests without credentials (fonts, module scripts, scripts with `crossorigin`) go to an origin whose preconnects have no `crossorigin`; one issue per origin |
 | `preconnect-crossorigin-only` | warning | Requests with credentials (images, stylesheets, scripts without `crossorigin`) go to an origin whose only preconnects have `crossorigin`; one issue per origin |
-| `unused-preload` | warning | A preload that the page did not use during the load |
+| `unused-preload` | warning | A preload that the page did not use during the load. An image preload is used when an element shows its file (an `<img>` by its `currentSrc`, a poster, an SVG `<image>`, a `url()` of the computed style), since the preload downloads it either way; a preload whose `media` does not match the viewport is not reported |
+| `preload-image-no-type` | info | An image preload of AVIF or JPEG XL, by its URL or its response, without `type`: a browser without support downloads a file it cannot use |
 | `preconnect-not-reused` | warning | The first request of a preconnect's credentials mode opened a new connection (`firstUseConnection: "new"`): the preconnected one was closed before it |
 | `unused-preconnect` | warning | A preconnect that no request of its credentials mode used, or a dns-prefetch to a host the page loaded nothing from |
 | `too-many-preloads` | warning | More than 6 preloads |
@@ -1739,15 +1742,26 @@ Each issue names its image in `target`, except `lcp-not-img` and `images-without
 | `lcp-not-img` | info | The LCP element is not an `<img>` |
 | `lcp-no-fetchpriority` | error | The LCP image has no `fetchpriority="high"` |
 | `lcp-lazy` | error | The LCP image has `loading="lazy"` |
-| `lcp-not-decoding-sync` | warning | The LCP image has no `decoding="sync"` |
-| `lcp-not-preloaded` | warning | The LCP image has no `<link rel="preload" as="image">` |
+| `lcp-not-preloaded` | info or warning | The LCP image has no `<link rel="preload" as="image">`; a warning when the browser requested it after parsing the HTML (`startTime` after `domInteractive`), as an image JavaScript inserts |
+| `lcp-preload-mismatch` | warning | No preload matches the LCP image, and an image preload downloaded a file that no element shows (`details.lcpCandidate.preloadMismatch`): two downloads. Preloads for another viewport, skipped by their `type` or used by another element are left out |
 | `lcp-preload-no-fetchpriority` | info | The preload of the LCP image has no `fetchpriority="high"` |
+| `srcset-invalid-descriptor` | error | A `srcset` candidate (of the `<img>` or a `<source>` of its `<picture>`) whose descriptor is not `w` or `x`, such as `600px`: the browser drops it |
+| `srcset-mixed-descriptors` | error | A `srcset` with `w` and `x` descriptors (a candidate without one counts as `1x`) |
+| `srcset-w-without-sizes` | warning | `w` descriptors without `sizes` on an image narrower than 90% of the viewport: the browser picks a file for `100vw` |
+| `sizes-invalid-length` | error | A `sizes` entry that does not end in a CSS length (`600w`, `50%`): the browser skips it |
+| `sizes-without-w-descriptors` | info | `sizes` with no `w` descriptor in the `srcset`, and no invalid descriptor: it has no effect |
+| `sizes-unreachable-condition` | warning | A `sizes` entry the browser never uses: it comes after an entry without condition, or a `(min-width)` after a smaller one (a `(max-width)` after a larger one) in the same unit. Other conditions are not judged |
+| `lcp-preload-sizes-mismatch` | info | The preload of the LCP image uses `imagesrcset` with an `imagesizes` different from the `sizes` of the image (or of the `<source>` it picked) |
 | `lazy-in-viewport` | warning | An image in the viewport with `loading="lazy"` |
 | `eager-off-viewport` | warning | An image outside the viewport without `loading="lazy"` |
 | `high-priority-off-viewport` | error | An image outside the viewport with `fetchpriority="high"` |
 | `lazy-and-high-priority` | error | An image with both `loading="lazy"` and `fetchpriority="high"` |
-| `missing-dimensions` | warning | An image without `width` and `height` |
-| `no-modern-format` | info | An image that is not WebP, AVIF, JPEG XL or SVG, outside a `<picture>` |
+| `missing-dimensions` | warning | An image without `width` and `height`, unless its space is reserved another way: the `<source>` that gave it its file has them, or its style has an `aspect-ratio` with a width or a height |
+| `no-modern-format` | info | An image that is not WebP, AVIF, JPEG XL or SVG, unless its `<picture>` has a `<source>` of a modern format |
+| `picture-type-mismatch` | error | The `type` of the `<source>` that gave the image its file is not the format of the response, such as a JPEG declared as `image/jxl`. Not judged when the format cannot be read (another origin without CORS) or a CDN picks it (`auto (cdn)`) |
+| `picture-source-without-type` | warning | A `<source>` without `type` and `media` before other `<source>`s: the browser always picks it, so the ones after it never apply |
+| `picture-duplicate-source` | info | A `<source>` with the `type` and `media` of an earlier one: it never applies |
+| `picture-format-order` | info | A `<source>` of a format that compresses less before one that compresses more, for the same `media` (WebP before AVIF, JPEG or PNG before either); JPEG XL is not ranked |
 | `images-without-src` | info | One or more `<img>` without `src` or `srcset`, which JavaScript fills in later; one issue for all of them |
 
 ### Oversized-Images
@@ -1758,6 +1772,7 @@ Each issue names its image in `target`.
 |------|----------|------|
 | `oversized` | info or warning | A file larger than its slot needs, a warning when it is far larger |
 | `undersized` | info or warning | A file smaller than its slot needs, so it looks blurry, a warning when it is far smaller |
+| `srcset-width-mismatch` | warning | The `w` descriptor of the file an image picked is more than 10% off the real width of the file: the browser picks it for slots of the wrong width, and the `cause` of the image is `null` |
 
 ### SVG-Embedded-Bitmap-Analysis
 

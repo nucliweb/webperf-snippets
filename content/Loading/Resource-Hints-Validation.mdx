@@ -75,6 +75,7 @@ Shows the overall state of resource hints:
    - Lists preloaded resources and checks if they were actually used
    - Shows size and load time for used resources
    - Identifies unused preloads that waste bandwidth
+   - Counts an image preload as used only when an element shows its file, since the preload downloads it either way ([unused image preloads](/Loading/Resource-Hints#unused-image-preloads))
    - Recognizes conditional preloads with `media` attributes (best practice for responsive images)
 
 2. **Preconnect Validation**

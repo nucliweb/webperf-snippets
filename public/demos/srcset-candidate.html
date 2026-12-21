@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Which file the browser picks from srcset and sizes</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface2: #21262d;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --tab-active-bg: #1c2a3f;
+  --accent: #58a6ff;
+  --c-good: #3fb950;
+  --c-mid: #e3b341;
+  --c-poor: #f85149;
+  --hit-bg: rgba(88,166,255,.18);
+}
+
+[data-theme="light"] {
+  --bg: #ffffff;
+  --surface: #f6f8fa;
+  --surface2: #eaeef2;
+  --border: #d0d7de;
+  --text: #1f2328;
+  --muted: #656d76;
+  --tab-active-bg: #dbeafe;
+  --accent: #0969da;
+  --c-good: #1a7f37;
+  --c-mid: #9a6700;
+  --c-poor: #cf222e;
+  --hit-bg: rgba(9,105,218,.14);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+button { font: inherit; color: inherit; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+/* Scenario tabs */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab {
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.tab:hover { color: var(--text); border-color: var(--accent); }
+.tab[aria-pressed="true"] { color: var(--text); background: var(--tab-active-bg); border-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Frame with a title bar (same component as the step demos) */
+.frame { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.frame-label {
+  padding: 5px 12px;
+  background: var(--surface2);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.frame-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; }
+
+/* The markup of the scenario, with the sizes entry the browser uses */
+/* 10 lines, the longest markup: the block keeps that height when the scenario changes */
+.code { overflow-x: auto; line-height: 1.6; min-height: calc(10 * 1.6 * 12px); color: var(--muted); white-space: pre; }
+.code .entry { color: var(--text); }
+.code .hit { background: var(--hit-bg); border-radius: 3px; outline: 1px solid var(--accent); }
+.layout { color: var(--muted); font-size: 12px; line-height: 1.5; min-height: 36px; }
+
+/* Controls */
+.scrub { display: flex; align-items: center; gap: 10px; }
+.scrub label, .density .lbl { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.scrub input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.scrub input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scrub output { min-width: 60px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.density { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* The numbers of the selection */
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.fact { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); min-width: 0; }
+.facts { min-height: 88px; }
+.fact .k { color: var(--muted); font-size: 11px; }
+.fact .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.fact .v small { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+.fact .s { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+
+/* One bar per file of the srcset, with the two widths the browser could need */
+.files { display: flex; flex-direction: column; gap: 6px; min-height: 106px; }
+.file { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; }
+.file .name { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.file.picked .name { color: var(--text); font-weight: 700; }
+.file .lane { position: relative; height: 22px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
+.file .bar { position: absolute; top: 0; bottom: 0; left: 0; background: var(--surface2); }
+.file.picked .bar { background: var(--accent); }
+.file.enough .lane { border-color: var(--c-good); }
+.file .mark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; }
+.file .mark.need { background: var(--c-good); }
+.file .mark.ask { background: var(--text); }
+.file .tag { position: absolute; right: 6px; top: 3px; font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--bg); border: 1px solid currentColor; line-height: 14px; }
+.file.picked .tag { color: var(--accent); }
+.file.enough .tag { color: var(--c-good); }
+
+/* Legend strip */
+.legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.legend-label { text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.lg { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; }
+.lg i { width: 2px; height: 12px; display: inline-block; }
+.lg .need { background: var(--c-good); }
+.lg .ask { background: var(--text); }
+.lg .pick { width: 12px; background: var(--accent); border-radius: 2px; }
+
+/* Explanation box (same component as the step demos), accent follows the result */
+.expl {
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+  min-height: 176px;
+  transition: border-color .3s;
+}
+.expl.t-ok { border-left-color: var(--c-good); }
+.expl.t-warn { border-left-color: var(--c-mid); }
+.expl strong { color: var(--text); }
+.note { color: var(--muted); font-size: 12px; padding: 0 2px; }
+
+@media (max-width: 560px) {
+  .facts { grid-template-columns: repeat(2, 1fr); min-height: 184px; }
+  .layout { min-height: 54px; }
+  .expl { min-height: 330px; }
+  .file { grid-template-columns: 72px 1fr; }
+}
+
+/* Icons (see "Icons" in README.md): a mask draws the shape, the color is the status tone */
+:root { --ic-good: #3fb950; --ic-mid: #e3b341; --ic-poor: #f85149; }
+[data-theme="light"] { --ic-good: #1a7f37; --ic-mid: #9a6700; --ic-poor: #cf222e; }
+.ic {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-inline-end: .3em;
+  vertical-align: -.2em;
+  background: currentColor;
+  -webkit-mask: var(--ic-shape) center / contain no-repeat;
+  mask: var(--ic-shape) center / contain no-repeat;
+}
+.ic-end { margin-inline: .3em 0; }
+.ic-ok { --ic-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='m8 12.5 3 3 5-6'/%3E%3C/svg%3E"); color: var(--ic-good); }
+.ic-bad { --ic-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='m9 9 6 6M15 9l-6 6'/%3E%3C/svg%3E"); color: var(--ic-poor); }
+.ic-warn { --ic-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z'/%3E%3Cpath d='M12 9.5v4.2M12 17h.01'/%3E%3C/svg%3E"); color: var(--ic-mid); }
+.ic-check { --ic-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"); color: var(--ic-good); }
+.ic-x { --ic-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 6 12 12M18 6 6 18'/%3E%3C/svg%3E"); color: var(--ic-poor); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="legend" aria-hidden="true">
+  <span class="legend-label">Reading the bars</span>
+  <span class="lg"><i class="need"></i>What the slot needs</span>
+  <span class="lg"><i class="ask"></i>What sizes asks for</span>
+  <span class="lg"><i class="pick"></i>File picked</span>
+</div>
+
+<div class="tabs" id="tabs" role="group" aria-label="Markup of the image">
+  <button class="tab" type="button" data-id="correct" aria-pressed="true"><span class="ic ic-ok" role="img" aria-label="Good"></span>Correct</button>
+  <button class="tab" type="button" data-id="no-sizes" aria-pressed="false"><span class="ic ic-warn" role="img" aria-label="Warning"></span>w without sizes</button>
+  <button class="tab" type="button" data-id="order" aria-pressed="false"><span class="ic ic-warn" role="img" aria-label="Warning"></span>sizes in the wrong order</button>
+  <button class="tab" type="button" data-id="thumbnail" aria-pressed="false"><span class="ic ic-warn" role="img" aria-label="Warning"></span>100vw on a thumbnail</button>
+</div>
+
+<div class="frame">
+  <div class="frame-label">Markup</div>
+  <div class="frame-body">
+    <pre class="code" id="code"></pre>
+    <p class="layout" id="layout"></p>
+  </div>
+</div>
+
+<div class="frame">
+  <div class="frame-label">What the browser picks</div>
+  <div class="frame-body">
+    <div class="scrub">
+      <label for="viewport">Viewport width</label>
+      <input type="range" id="viewport" min="320" max="1920" step="10" value="1440" aria-valuetext="1440 pixels">
+      <output id="viewport-value" for="viewport">1440 px</output>
+    </div>
+    <div class="density">
+      <span class="lbl" id="density-label">Pixel density</span>
+      <div class="tabs" id="density" role="group" aria-labelledby="density-label">
+        <button class="tab" type="button" data-density="1" aria-pressed="true">1x</button>
+        <button class="tab" type="button" data-density="2" aria-pressed="false">2x</button>
+        <button class="tab" type="button" data-density="3" aria-pressed="false">3x</button>
+      </div>
+    </div>
+    <div class="facts" id="facts"></div>
+    <div class="files" id="files" aria-hidden="true"></div>
+  </div>
+</div>
+
+<div class="expl t-ok" id="story" aria-live="polite"></div>
+
+<p class="note">A model of the selection on a fresh load, checked against Chromium: with <code>w</code> descriptors, the browser multiplies the width <code>sizes</code> resolves to by the pixel density and takes the smallest file that covers it, or the largest one when none does. The slot is the width the layout gives the image, which the browser does not know when it picks.</p>
+
+<script>
+// The files of the srcset, by their width in pixels
+const FILES = [200, 400, 800, 1600];
+
+// Each scenario: the sizes of the markup (null without the attribute), the width the layout gives
+// the image at a viewport width, and why the result comes out as it does
+const CARD = (vw) => (vw <= 600 ? vw : 400);
+const SCENARIOS = [
+  {
+    id: "correct",
+    sizes: [{ max: 600, vw: 100 }, { px: 400 }],
+    slot: CARD,
+    layout: "In the page, the image fills the viewport up to 600 px and is a 400 px card above.",
+    why: "Each entry of <code>sizes</code> describes the layout, so the browser asks for the width the image has.",
+  },
+  {
+    id: "no-sizes",
+    sizes: null,
+    slot: CARD,
+    layout: "In the page, the image fills the viewport up to 600 px and is a 400 px card above.",
+    why: "Without <code>sizes</code> the browser takes the image to be as wide as the viewport, <code>100vw</code>, whatever the layout does. Image element audit reports it as <code>srcset-w-without-sizes</code>.",
+  },
+  {
+    id: "order",
+    sizes: [{ min: 600, vw: 50 }, { min: 1200, px: 400 }, { vw: 100 }],
+    slot: (vw) => (vw >= 1200 ? 400 : vw >= 600 ? vw / 2 : vw),
+    layout: "In the page, the image fills the viewport up to 600 px, takes half of it up to 1200 px and is a 400 px card above.",
+    why: "The browser takes the first entry whose condition matches. <code>(min-width: 600px)</code> also matches from 1200 px up, so <code>(min-width: 1200px) 400px</code> is never used: the larger <code>min-width</code> goes first. Image element audit reports it as <code>sizes-unreachable-condition</code>.",
+  },
+  {
+    id: "thumbnail",
+    sizes: [{ vw: 100 }],
+    slot: () => 200,
+    layout: "In the page, the image is a 200 px thumbnail at every viewport.",
+    why: "<code>sizes=\"100vw\"</code> is right for an image as wide as the viewport, and this one is a thumbnail. Oversized images gives it the cause <code>sizes-too-large</code>.",
+  },
+];
+
+const $ = (id) => document.getElementById(id);
+const tabsEl = $("tabs"), densityEl = $("density"), codeEl = $("code"), layoutEl = $("layout");
+const factsEl = $("facts"), filesEl = $("files"), storyEl = $("story");
+const slider = $("viewport"), sliderValue = $("viewport-value");
+
+let scenario = SCENARIOS[0];
+let density = 1;
+
+const entryText = (e) => `${e.max ? `(max-width: ${e.max}px) ` : e.min ? `(min-width: ${e.min}px) ` : ""}${e.vw ? `${e.vw}vw` : `${e.px}px`}`;
+const matches = (e, vw) => (e.max ? vw <= e.max : e.min ? vw >= e.min : true);
+const fileName = (width) => `photo-${width}.jpg`;
+// The smallest file that covers a width, or the largest one when none does
+const pick = (width) => FILES.find((file) => file >= width) ?? FILES.at(-1);
+const times = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+/* The width sizes resolves to at a viewport width: the first entry whose condition matches */
+function resolveSizes(sizes, vw) {
+  if (!sizes) return { px: vw, index: -1, text: "100vw, with no sizes" };
+  const index = sizes.findIndex((e) => matches(e, vw));
+  const entry = sizes[index];
+  return { px: entry.vw ? (vw * entry.vw) / 100 : entry.px, index, text: entryText(entry) };
+}
+
+function renderCode(resolved) {
+  const srcset = `  srcset="${FILES.map((f) => `${fileName(f)} ${f}w`).join(",\n          ")}"`;
+  const sizes = scenario.sizes
+    ? `\n  sizes="${scenario.sizes.map((e, i) => `<span class="entry${i === resolved.index ? " hit" : ""}">${entryText(e)}</span>`).join(",\n         ")}"`
+    : "";
+  codeEl.innerHTML = `&lt;img\n${srcset}${sizes}\n  src="${fileName(800)}" alt="..."\n  width="800" height="533"&gt;`;
+  layoutEl.textContent = scenario.layout;
+}
+
+function render() {
+  const vw = Number(slider.value);
+  const resolved = resolveSizes(scenario.sizes, vw);
+  const sizesPx = Math.round(resolved.px);
+  const slot = Math.round(scenario.slot(vw));
+  const asked = sizesPx * density;
+  const needed = slot * density;
+  const picked = pick(asked);
+  const enough = pick(needed);
+  const right = picked === enough;
+  const soft = picked < needed;
+
+  sliderValue.textContent = `${vw} px`;
+  slider.setAttribute("aria-valuetext", `${vw} pixels`);
+  renderCode(resolved);
+
+  factsEl.innerHTML = [
+    ["sizes resolves to", sizesPx, "px", resolved.text],
+    ["The slot is", slot, "px", `needs ${needed} px at ${density}x`],
+    ["The browser picks", picked, "w", `the smallest file over ${asked} px`],
+    ["Enough for the slot", enough, "w", right ? "the file picked" : `${times((picked / enough) ** 2)} times fewer pixels`],
+  ].map(([k, v, unit, s]) => `<div class="fact"><div class="k">${k}</div><div class="v">${v}<small>${unit}</small></div><div class="s">${s}</div></div>`).join("");
+
+  const scale = Math.max(FILES.at(-1), asked, needed) * 1.06;
+  const pct = (width) => `${Math.min(100, (width / scale) * 100)}%`;
+  filesEl.innerHTML = FILES.map((file) => {
+    const isPicked = file === picked;
+    const isEnough = file === enough && !right;
+    return `<div class="file${isPicked ? " picked" : ""}${isEnough ? " enough" : ""}">
+      <span class="name">${file}w</span>
+      <div class="lane">
+        <div class="bar" style="width:${pct(file)}"></div>
+        <div class="mark need" style="left:${pct(needed)}"></div>
+        <div class="mark ask" style="left:${pct(asked)}"></div>
+        ${isPicked ? `<span class="tag">picked</span>` : isEnough ? `<span class="tag">enough</span>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  const verdict = right
+    ? `The slot is ${slot} px wide and needs ${needed} px, so it is the right file.`
+    : `The slot is ${slot} px wide and needs ${needed} px: ${fileName(enough)} was enough, and the browser downloads ${times((picked / enough) ** 2)} times its pixels.`;
+  const softNote = soft ? ` No file of the <code>srcset</code> has the ${needed} px this slot needs at ${density}x, so the image looks soft: the <code>srcset</code> needs a larger width.` : "";
+  const elsewhere = right && scenario.id !== "correct" ? " At this viewport and density the mistake costs nothing: move the slider to see where it does." : "";
+  storyEl.className = `expl ${right ? "t-ok" : "t-warn"}`;
+  storyEl.innerHTML = `<strong>The browser picks ${fileName(picked)}.</strong> <code>sizes</code> resolves to ${sizesPx} px (${resolved.text}); at ${density}x the browser needs ${asked} px and takes the smallest file that covers them. ${verdict}${softNote}${elsewhere} ${scenario.why}`;
+}
+
+/* The buttons are in the HTML: a click presses one of its group and draws again */
+function press(group, button) {
+  group.querySelectorAll(".tab").forEach((tab) => tab.setAttribute("aria-pressed", String(tab === button)));
+  render();
+}
+tabsEl.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
+  scenario = SCENARIOS.find((s) => s.id === b.dataset.id);
+  press(tabsEl, b);
+}));
+densityEl.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
+  density = Number(b.dataset.density);
+  press(densityEl, b);
+}));
+
+slider.addEventListener("input", render);
+render();
+
+/* Theme */
+function applyTheme() {
+  // The site stores "light", "dark" or "system"; anything but light or dark follows the OS
+  let stored = null;
+  try { stored = localStorage.getItem("theme"); } catch {}
+  const os = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", stored === "light" || stored === "dark" ? stored : os);
+}
+applyTheme();
+addEventListener("storage", (e) => { if (e.key === "theme") applyTheme(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+
+/* Height */
+function notifyHeight() { window.parent.postMessage({ demoHeight: document.body.offsetHeight }, "*"); }
+new ResizeObserver(notifyHeight).observe(document.body);
+</script>
+</body>
+</html>

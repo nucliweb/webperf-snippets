@@ -18,8 +18,10 @@ import { loadSnippet } from "../../src/load-snippet.js";
 //
 // Resource Timing gives times to 0.1 ms without cross-origin isolation, and a new connection to
 // 127.0.0.1 can open faster than that on Linux: connectEnd then equals connectStart, as on a connection
-// that was open, and no snippet can tell them apart. CDP gives the connect to the microsecond, so the
-// case of a new connection is observed again while CDP says its connect was shorter than that.
+// that was open, and no snippet can tell them apart. CDP gives the connect to the microsecond, and says
+// whether the connection was new; the case of a new connection is observed again while the entry of
+// Resource Timing the snippet reads shows no connect. A connect of CDP just over 0.1 ms is not enough:
+// both ends can round to the same step of 0.1 ms.
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PNG = readFileSync(resolve(HERE, "../fixtures/hero.png"));
@@ -98,25 +100,27 @@ async function observe(name) {
     await tab.goto(`${base(page)}/${name}`, { waitUntil: "load" });
     await tab.waitForTimeout(2000);
     const result = await tab.evaluate(source);
-    return { result, reused, connectMs, preconnect: result.items.find((i) => i.rel === "preconnect") };
+    // The connect of the image as the page sees it, the entry the snippet reads
+    const pageConnectMs = await tab.evaluate(() => {
+      const entry = performance.getEntriesByType("resource").find((e) => e.name.includes("/a.png"));
+      return entry ? entry.connectEnd - entry.connectStart : null;
+    });
+    return { result, reused, connectMs, pageConnectMs, preconnect: result.items.find((i) => i.rel === "preconnect") };
   } finally {
     await context.close();
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-// The resolution of Resource Timing, under which a new connection reads as one that was open
-const RESOURCE_TIMING_RESOLUTION_MS = 0.1;
-
-// A new connection whose connect Resource Timing can see, in up to five observations
+// A new connection whose connect the entry of Resource Timing shows, in up to eight observations
 async function observeMeasurableNewConnection(name) {
   const connects = [];
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     const observed = await observe(name);
-    if (observed.reused !== false || observed.connectMs >= RESOURCE_TIMING_RESOLUTION_MS) return observed;
-    connects.push(observed.connectMs);
+    if (observed.reused !== false || observed.pageConnectMs > 0) return observed;
+    connects.push(`${observed.connectMs.toFixed(3)} ms in CDP, ${observed.pageConnectMs} ms in Resource Timing`);
   }
-  throw new Error(`every new connection opened in less than ${RESOURCE_TIMING_RESOLUTION_MS} ms, which Resource Timing cannot see: ${connects.map((ms) => ms.toFixed(3)).join(", ")} ms`);
+  throw new Error(`no new connection had a connect that Resource Timing shows: ${connects.join("; ")}`);
 }
 
 describe("Resource-Hints, whether a preconnect saved a connection", () => {

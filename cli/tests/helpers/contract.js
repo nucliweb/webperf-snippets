@@ -169,6 +169,106 @@ const SMALL_PAGES = (other) => ({
   "/lcp-text": page("", '<h1 style="font-size:90px;margin:0">A large heading is the largest paint</h1><img src="/hero.png" width="40" height="30" alt="small">'),
   // The LCP element is the image
   "/lcp-image": page("", '<h1 style="margin:0">Title</h1><img src="/hero.png" width="600" height="400" alt="hero">'),
+  // The LCP image and an image preload: of another URL, which downloads a second file; of the same
+  // URL; through imagesrcset; used by another element; and of a type the browser skips
+  "/lcp-preload-mismatch": page('<link rel="preload" as="image" href="/hero.png?preloaded">', '<img src="/hero.png" width="600" height="400" alt="hero">'),
+  "/lcp-preload-match": page('<link rel="preload" as="image" href="/hero.png">', '<img src="/hero.png" width="600" height="400" alt="hero">'),
+  "/lcp-preload-srcset": page(
+    '<link rel="preload" as="image" imagesrcset="/hero.png?w=600 600w, /hero.png?w=1200 1200w" imagesizes="600px">',
+    '<img src="/hero.png?w=600" srcset="/hero.png?w=600 600w, /hero.png?w=1200 1200w" sizes="600px" width="600" height="400" alt="hero">'
+  ),
+  "/lcp-preload-other-image": page(
+    '<link rel="preload" as="image" href="/hero.png?bg">',
+    '<div style="width:100px;height:50px;background:url(/hero.png?bg) center/cover"></div><img src="/hero.png" width="600" height="400" alt="hero">'
+  ),
+  "/lcp-preload-unsupported-type": page(
+    '<link rel="preload" as="image" href="/hero.png?unsupported" type="image/x-unsupported">',
+    '<img src="/hero.png" width="600" height="400" alt="hero">'
+  ),
+  // The preload and the image pick the same file here with a different sizes, and maybe not on another viewport
+  "/lcp-preload-sizes": page(
+    '<link rel="preload" as="image" imagesrcset="/hero.png?s=600 600w, /hero.png?s=1200 1200w" imagesizes="50vw">',
+    '<img src="/hero.png?s=600" srcset="/hero.png?s=600 600w, /hero.png?s=1200 1200w" sizes="600px" width="600" height="400" alt="hero">'
+  ),
+  // The LCP image is inserted by JavaScript once the HTML is parsed, so the browser finds it late
+  "/lcp-late": page(
+    "",
+    '<h1 style="margin:0;font-size:16px">late</h1><script>document.addEventListener("DOMContentLoaded", () => { const img = new Image(600, 400); img.alt = "hero"; img.src = "/hero.png?late"; document.body.append(img); });</script>'
+  ),
+  // Markup errors of srcset and sizes, one image each, and an image with correct markup in each form
+  "/srcset-px": page("", '<img srcset="/hero.png?a 600px, /hero.png?b 1200px" src="/hero.png" width="200" height="133" alt="">'),
+  "/srcset-mixed": page("", '<img srcset="/hero.png?a 600w, /hero.png?b 2x" sizes="200px" src="/hero.png" width="200" height="133" alt="">'),
+  "/srcset-w-no-sizes": page("", '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" src="/hero.png" style="width:200px" width="200" height="133" alt="">'),
+  "/srcset-w-no-sizes-full": page("<style>body{margin:0}</style>", '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" src="/hero.png" style="width:100vw;height:auto" width="1200" height="800" alt="">'),
+  "/sizes-w-units": page("", '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 600px) 600w, 300px" src="/hero.png" width="200" height="133" alt="">'),
+  "/sizes-percent": page("", '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="50%" src="/hero.png" width="200" height="133" alt="">'),
+  "/sizes-x": page("", '<img srcset="/hero.png?a 1x, /hero.png?b 2x" sizes="200px" src="/hero.png" width="200" height="133" alt="">'),
+  "/sizes-unreachable": page(
+    "",
+    '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 600px) 100vw, (min-width: 1200px) 50vw, 100vw" src="/hero.png" width="200" height="133" alt="">'
+  ),
+  "/sizes-after-default": page(
+    "",
+    '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 600px) 100vw, 600px, (max-width: 400px) 50vw" src="/hero.png" width="200" height="133" alt="">'
+  ),
+  "/sizes-picture": page(
+    "",
+    '<picture><source type="image/avif" srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 600px) 100vw, (min-width: 1200px) 50vw, 100vw">' +
+      '<img srcset="/hero.png?c 600w, /hero.png?d 1200w" sizes="200px" src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  "/srcset-valid": page(
+    "",
+    '<img srcset="/hero.png?a 600w, /hero.png?b 1200w" sizes="(min-width: 1200px) 50vw, (min-width: 600px) 80vw, 100vw" src="/hero.png" width="200" height="133" alt="">' +
+      '<img srcset="/hero.png?c 1x, /hero.png?d 2x" src="/hero.png?c" width="200" height="133" alt="">' +
+      '<img srcset="/hero.png?e 600w, /hero.png?f 1200w" sizes="calc(100vw - 2rem)" src="/hero.png?e" width="200" height="133" alt="">' +
+      '<img srcset="/hero.png?g 600w, /hero.png?h 1200w" sizes="(max-width: 400px) 50vw, (max-width: 600px) 100vw, 300px" src="/hero.png?g" width="200" height="133" alt="">' +
+      '<img srcset="/f_auto,q_80/hero.png?i 600w, /f_auto,q_80/hero.png?j 1200w" sizes="200px" src="/hero.png?i" width="200" height="133" alt="">' +
+      '<div style="height:2000px"></div><img srcset="/hero.png?k 600w, /hero.png?l 1200w" sizes="auto, 200px" loading="lazy" src="/hero.png?k" width="200" height="133" alt="">'
+  ),
+  // The <source>s of a <picture>. /typed/ serves hero.png with the Content-Type of ?type=, so a file
+  // can be declared as one format and served as another
+  "/picture-type-mismatch": page(
+    "",
+    '<picture><source type="image/avif" srcset="/typed/hero.avif?type=image/jpeg"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  "/picture-type-ok": page("", '<picture><source type="image/avif" srcset="/typed/hero.avif?type=image/avif"><img src="/hero.png" width="200" height="133" alt=""></picture>'),
+  // A CDN picks the format from the Accept header: the type of the <source> cannot be wrong for it
+  "/picture-type-cdn": page(
+    "",
+    '<picture><source type="image/webp" srcset="/typed/upload/f_auto/hero?type=image/avif"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  // A file of another origin without CORS: its format cannot be read, so it is not judged
+  "/picture-type-cors": page("", `<picture><source type="image/avif" srcset="${other}/nocors.png"><img src="/hero.png" width="200" height="133" alt=""></picture>`),
+  "/picture-source-without-type": page(
+    "",
+    '<picture><source srcset="/hero.png?first"><source type="image/avif" srcset="/typed/hero.avif?type=image/avif"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  "/picture-duplicate": page(
+    "",
+    '<picture><source type="image/webp" srcset="/typed/hero.webp?type=image/webp"><source type="image/webp" srcset="/typed/other.webp?type=image/webp"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  "/picture-format-order": page(
+    "",
+    '<picture><source type="image/webp" srcset="/typed/hero.webp?type=image/webp"><source type="image/avif" srcset="/typed/hero.avif?type=image/avif"><img src="/hero.png" width="200" height="133" alt=""></picture>'
+  ),
+  // Correct pictures: AVIF before WebP; JPEG XL before AVIF, whose order is not judged; art direction by media
+  "/picture-ok": page(
+    "",
+    '<picture><source type="image/avif" srcset="/typed/a.avif?type=image/avif"><source type="image/webp" srcset="/typed/a.webp?type=image/webp"><img src="/hero.png?a" width="200" height="133" alt=""></picture>' +
+      '<picture><source type="image/jxl" srcset="/typed/b.jxl?type=image/jxl"><source type="image/avif" srcset="/typed/b.avif?type=image/avif"><img src="/hero.png?b" width="200" height="133" alt=""></picture>' +
+      '<picture><source media="(min-width: 800px)" type="image/avif" srcset="/typed/c.avif?type=image/avif"><source type="image/avif" srcset="/typed/d.avif?type=image/avif"><img src="/hero.png?c" width="200" height="133" alt=""></picture>'
+  ),
+  // A <picture> used only for art direction, with no modern format, and one with an AVIF source
+  "/picture-no-modern": page("", '<picture><source media="(min-width: 5000px)" srcset="/hero.png?wide"><img src="/hero.png?narrow" width="200" height="133" alt=""></picture>'),
+  "/picture-modern": page("", '<picture><source media="(min-width: 5000px)" type="image/avif" srcset="/typed/w.avif?type=image/avif"><img src="/hero.png?narrow" width="200" height="133" alt=""></picture>'),
+  // The space of an image, reserved without width and height on the <img>: an aspect-ratio with a width,
+  // or the width and height of the <source> that gave it its file. An aspect-ratio alone reserves
+  // nothing, since the width of an image without a file is 0
+  "/dimensions-none": page("", '<img src="/hero.png?none" alt="">'),
+  "/dimensions-aspect-ratio": page("", '<img src="/hero.png?ratio" style="aspect-ratio:3/2;width:200px" alt="">'),
+  "/dimensions-aspect-ratio-height": page("", '<img src="/hero.png?ratio-height" style="aspect-ratio:3/2;height:120px" alt="">'),
+  "/dimensions-aspect-ratio-auto": page("", '<img src="/hero.png?ratio-auto" style="aspect-ratio:3/2;max-width:100%;height:auto" alt="">'),
+  "/dimensions-source": page("", '<picture><source srcset="/hero.png?source" width="600" height="400"><img src="/hero.png?img" alt=""></picture>'),
   // The LCP element is a CSS background, while a smaller <img> is in the viewport
   "/lcp-background": page("", '<div style="width:900px;height:500px;background:url(/hero.png) center/cover"></div><img src="/hero.png?small" width="40" height="30" alt="small">'),
   // An unused preload (its entry is hidden by the test), an unused preconnect and an unused dns-prefetch
@@ -185,6 +285,38 @@ const SMALL_PAGES = (other) => ({
   ),
   // A preload for a viewport this page does not have is conditional, not unused
   "/hints-conditional": page('<link rel="preload" href="/wide.css" as="style" media="(min-width: 5000px)">', "<h1>conditional</h1>"),
+  // Image preloads, each with what uses it, or nothing. The preload downloads its URL whether
+  // anything uses it or not, so a Resource Timing entry does not mean it was used.
+  "/preload-image-unused": page('<link rel="preload" as="image" href="/hero.png?other">', '<img src="/hero.png" width="600" height="400" alt="hero">'),
+  "/preload-image-used": page('<link rel="preload" as="image" href="/hero.png">', '<img src="/hero.png" width="600" height="400" alt="hero">'),
+  // A preload with imagesrcset and no href, which the <img> with the same srcset uses
+  "/preload-image-srcset": page(
+    '<link rel="preload" as="image" imagesrcset="/hero.png?w=600 600w, /hero.png?w=1200 1200w" imagesizes="600px">',
+    '<img src="/hero.png?w=600" srcset="/hero.png?w=600 600w, /hero.png?w=1200 1200w" sizes="600px" width="600" height="400" alt="hero">'
+  ),
+  "/preload-image-background": page('<link rel="preload" as="image" href="/hero.png?bg">', '<div style="width:600px;height:400px;background:url(/hero.png?bg) center/cover"></div>'),
+  "/preload-image-pseudo": page(
+    '<link rel="preload" as="image" href="/hero.png?before"><style>.hero::before{content:"";display:block;width:600px;height:400px;background-image:url(/hero.png?before)}</style>',
+    '<div class="hero"></div>'
+  ),
+  "/preload-image-poster": page('<link rel="preload" as="image" href="/hero.png?poster">', '<video width="300" height="150" poster="/hero.png?poster"></video>'),
+  // An off-screen lazy image has not picked its file yet: any of its candidates may be the one
+  "/preload-image-lazy": page(
+    '<link rel="preload" as="image" href="/hero.png?lazy">',
+    '<div style="height:3000px"></div><img src="/hero.png?lazy" loading="lazy" width="600" height="400" alt="lazy">'
+  ),
+  // The case of a <picture> that loads another format: the preload downloads a file the page never shows
+  "/preload-image-picture": page(
+    '<link rel="preload" as="image" href="/hero.png?avif" type="image/avif">',
+    '<picture><source type="image/webp" srcset="/hero.png?webp"><img src="/hero.png?jpg" width="600" height="400" alt="hero"></picture>'
+  ),
+  // A preload for a viewport this page does not have, which Resource-Hints judges like Resource-Hints-Validation
+  "/preload-image-conditional": page('<link rel="preload" as="image" href="/hero.png?wide" media="(min-width: 5000px)">', "<h1>conditional</h1>"),
+  // Preloads of a format some browsers do not support, without and with type
+  "/preload-image-no-type": page('<link rel="preload" as="image" href="/hero.jxl">', '<img src="/hero.jxl" width="600" height="400" alt="hero">'),
+  "/preload-image-typed": page('<link rel="preload" as="image" href="/hero.jxl" type="image/jxl">', '<img src="/hero.jxl" width="600" height="400" alt="hero">'),
+  // The format is in the response, not in the URL
+  "/preload-image-no-type-header": page('<link rel="preload" as="image" href="/image-avif">', '<img src="/image-avif" width="600" height="400" alt="hero">'),
   // A large block of content that moves down by 500 px 300 ms after the load: a layout shift above 0.25
   "/cls-big": page(
     "",
@@ -470,7 +602,13 @@ export async function startContractServers() {
     if (path === "/behaviors") return send("text/html", BEHAVIORS_PAGE(query));
     if (path === "/heavy") return send("text/html", HEAVY_PAGE(otherUrl));
     if (path === "/frame") return send("text/html", "<p>frame</p>");
-    if (path === "/hero.png") return send("image/png", png);
+    // Also under a path with the transformations of a CDN, which hold commas (/f_auto,q_80/hero.png)
+    if (path === "/hero.png" || path.endsWith("/hero.png")) return send("image/png", png);
+    // The same bytes under the type of another format: the tests check what the snippets read
+    // from the URL or the response, not how the browser decodes it
+    if (path === "/hero.jxl") return send("image/jxl", png);
+    if (path === "/image-avif") return send("image/avif", png);
+    if (path.startsWith("/typed/")) return send(new URLSearchParams(query).get("type") || "image/png", png);
     if (path === "/style.css") return send("text/css", "h1{color:#333}");
     if (path.endsWith(".js")) return send("application/javascript", "window.__app = true;");
     res.writeHead(404);

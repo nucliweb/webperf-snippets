@@ -31,11 +31,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The server can take more than a second to listen on a busy runner: curl retries until it answers
       - name: Serve a fixture page
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 --directory cli/tests/fixtures &
-          sleep 1
-          curl -fsS http://127.0.0.1:8080/index.html > /dev/null
+          curl -fsS --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/index.html > /dev/null
 
       - name: Measure with a budget the page cannot meet
         id: over

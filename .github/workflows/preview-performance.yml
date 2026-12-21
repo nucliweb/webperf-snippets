@@ -1,0 +1,27 @@
+name: Preview performance
+
+# Vercel creates a deployment for each push to a pull request, and reports its status here. When the
+# preview is ready, the page is measured against production and the pull request gets one comment with
+# the verdict, updated on each deploy.
+on: deployment_status
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The comment is written to the pull request of the deployed commit
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Compare the preview with production
+        uses: nucliweb/webperf-snippets-action@v1
+        with:
+          url: ${{ github.event.deployment_status.environment_url }}
+          baseline: https://webperf-snippets.net
+          comment: "true"

@@ -25,7 +25,7 @@
     "test:view": "node --test scripts/view.test.mjs scripts/view-report.test.mjs",
     "view:fixtures": "node scripts/capture-result-fixtures.mjs",
     "test:extension:e2e": "node scripts/build-extension.mjs && node --test --test-concurrency=1 extension/tests/panel.e2e.test.js extension/tests/width.e2e.test.js extension/tests/package.test.js",
-    "test:ci": "node --test scripts/ci-skip-slow-steps.test.js scripts/check-tag-version.test.js scripts/agentic-audit.test.mjs scripts/check-generated.test.js scripts/release-versions.test.js",
+    "test:ci": "node --test scripts/action-wrapper.test.js scripts/ci-skip-slow-steps.test.js scripts/check-tag-version.test.js scripts/agentic-audit.test.mjs scripts/check-generated.test.js scripts/release-versions.test.js",
     "audit:agentic": "node scripts/agentic-audit.mjs",
     "test:components": "vitest run components lib/page-metadata.test.js lib/analytics.test.js lib/webmcp.test.js",
     "generate-icons": "node scripts/generate-icons.mjs",
@@ -42,7 +42,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "test": "npm run test:demos && npm run test:icons && npm run test:support && npm run test:prompt && npm run test:view && npm run test:extension && npm run test:skills && npm run test:ci && npm run test:components && npm run test:site && npm run test:unit --prefix cli",
     "postbuild": "node scripts/build-search-index.js",
-    "test:site": "node --test lib/sitemap-routes.test.js lib/page-dates.test.js lib/catalog.test.js scripts/read-meta.test.js scripts/content-images.test.js scripts/check-built-snippets.test.js scripts/prerendered-dir.test.js lib/page-markdown.test.mjs lib/markdown-path.test.mjs scripts/generate-llms.test.js lib/page-info.test.js lib/webmcp-registry.test.mjs scripts/example-domains.test.js scripts/which-snippet.test.js",
+    "test:site": "node --test lib/sitemap-routes.test.js lib/page-dates.test.js lib/catalog.test.js scripts/read-meta.test.js scripts/content-images.test.js scripts/check-built-snippets.test.js scripts/prerendered-dir.test.js lib/page-markdown.test.mjs lib/markdown-path.test.mjs scripts/generate-llms.test.js lib/page-info.test.js lib/webmcp-registry.test.mjs scripts/example-domains.test.js scripts/which-snippet.test.js scripts/not-found-demos.test.js",
     "check:built-snippets": "node scripts/check-built-snippets.js",
     "generate-llms:check": "node scripts/generate-llms.js && node scripts/check-generated.js public/llms.txt public/llms-full.txt",
     "check:versions": "node scripts/release-versions.js"
@@ -57,10 +57,10 @@
   "license": "MIT",
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
-    "@mdn/browser-compat-data": "^8.1.11",
+    "@mdn/browser-compat-data": "^8.1.13",
     "gray-matter": "^4.0.3",
     "highlight.js": "^11.12.0",
-    "next": "^16.4.6",
+    "next": "^16.5.1",
     "nextra": "^4.6.1",
     "nextra-theme-docs": "^4.6.1",
     "react": "^19.3.1",
@@ -68,7 +68,7 @@
   },
   "devDependencies": {
     "eslint": "^10.16.0",
-    "globals": "^17.0.0",
+    "globals": "^17.15.0",
     "pagefind": "^1.6.0",
     "terser": "^5.51.4",
     "vitest": "^5.1.2"
@@ -82,6 +82,9 @@
       "zod": "4.3.6"
     },
     "@xmldom/xmldom": "0.9.12",
-    "katex": "0.18.11"
+    "katex": "0.18.11",
+    "@ts-morph/common": {
+      "minimatch": "^11.0.12"
+    }
   }
 }

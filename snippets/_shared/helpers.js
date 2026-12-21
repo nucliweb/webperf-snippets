@@ -326,6 +326,153 @@ function detectFormat(url) {
 }
 // @end-shared detectFormat
 
+// @shared withoutHash
+// The absolute URL of url without its fragment, to compare a hint, an element and a Resource Timing
+// entry that point at the same file
+function withoutHash(url) {
+  try {
+    const parsed = new URL(url, location.href);
+    parsed.hash = "";
+    return parsed.href;
+  } catch {
+    return url;
+  }
+}
+// @end-shared withoutHash
+
+// @shared mediaExcludesViewport
+// True when the media query of a hint does not match this viewport, or cannot be parsed: a
+// preload for another viewport is conditional, not unused
+function mediaExcludesViewport(media) {
+  if (!media) return false;
+  try {
+    return !window.matchMedia(media).matches;
+  } catch {
+    return true;
+  }
+}
+// @end-shared mediaExcludesViewport
+
+// @shared parseSrcset
+// The candidates of a srcset or an imagesrcset, { url, descriptor }, split as the browser splits
+// them: a URL runs to the first whitespace and may hold commas (a CDN path such as f_auto,q_auto),
+// and a comma ends the descriptors of a candidate unless it is inside parentheses.
+function parseSrcset(srcset) {
+  const candidates = [];
+  const text = srcset || "";
+  let i = 0;
+  while (i < text.length) {
+    while (i < text.length && /[\s,]/.test(text[i])) i++;
+    if (i >= text.length) break;
+    const start = i;
+    while (i < text.length && !/\s/.test(text[i])) i++;
+    let url = text.slice(start, i);
+    let descriptor = "";
+    if (url.endsWith(",")) {
+      url = url.replace(/,+$/, "");
+    } else {
+      const from = i;
+      let depth = 0;
+      while (i < text.length && (text[i] !== "," || depth > 0)) {
+        if (text[i] === "(") depth++;
+        else if (text[i] === ")") depth = Math.max(0, depth - 1);
+        i++;
+      }
+      descriptor = text.slice(from, i).trim();
+    }
+    if (url) candidates.push({ url, descriptor });
+  }
+  return candidates;
+}
+// @end-shared parseSrcset
+
+// @shared imagePreloadUse
+// Whether the page uses an image preload. The preload downloads its file whether anything uses it
+// or not, so its Resource Timing entry proves nothing: it is used when its URL, or a candidate of
+// its imagesrcset, is the file an <img> shows (currentSrc), a poster, an <input type="image">, an
+// SVG <image>, or a url() of the computed style of an element or of its ::before or ::after. An
+// <img> that has not picked its file yet, such as an off-screen lazy one, counts every candidate of
+// its src, its srcset and the <source>s of its <picture>. Returns a function of (href, imagesrcset)
+// that answers true, false, or null when it cannot tell: the page has more elements than the
+// maxElements whose styles it reads, or the preload has no URL.
+function imagePreloadUse(maxElements = 5000) {
+  const key = (url) => {
+    try {
+      const parsed = new URL(url, document.baseURI);
+      return parsed.origin + parsed.pathname + parsed.search;
+    } catch {
+      return null;
+    }
+  };
+  const collect = (urls, url) => {
+    const k = url ? key(url) : null;
+    if (k) urls.add(k);
+  };
+  let elementUrls = null;
+  let styleUrls = null;
+  let stylesComplete = true;
+
+  const readElements = () => {
+    const urls = new Set();
+    document.querySelectorAll("img").forEach((img) => {
+      if (img.complete && img.currentSrc) return collect(urls, img.currentSrc);
+      collect(urls, img.getAttribute("src"));
+      parseSrcset(img.getAttribute("srcset")).forEach((c) => collect(urls, c.url));
+      if (img.parentElement?.tagName === "PICTURE") {
+        img.parentElement.querySelectorAll("source").forEach((source) => parseSrcset(source.getAttribute("srcset")).forEach((c) => collect(urls, c.url)));
+      }
+    });
+    document.querySelectorAll("video[poster]").forEach((video) => collect(urls, video.getAttribute("poster")));
+    document.querySelectorAll('input[type="image"][src]').forEach((input) => collect(urls, input.getAttribute("src")));
+    document.querySelectorAll("image").forEach((image) => collect(urls, image.getAttribute("href") || image.getAttribute("xlink:href")));
+    return urls;
+  };
+
+  const readStyles = () => {
+    const urls = new Set();
+    const elements = document.querySelectorAll("*");
+    stylesComplete = elements.length <= maxElements;
+    const properties = ["background-image", "mask-image", "border-image-source", "list-style-image", "content"];
+    for (let i = 0; i < Math.min(elements.length, maxElements); i++) {
+      for (const pseudo of [null, "::before", "::after"]) {
+        const style = getComputedStyle(elements[i], pseudo);
+        for (const property of properties) {
+          const value = style.getPropertyValue(property);
+          if (!value.includes("url(")) continue;
+          for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) collect(urls, match[2]);
+        }
+      }
+    }
+    return urls;
+  };
+
+  return (href, imagesrcset) => {
+    const wanted = [href, ...parseSrcset(imagesrcset).map((c) => c.url)].filter(Boolean).map(key).filter(Boolean);
+    if (wanted.length === 0) return null;
+    elementUrls ||= readElements();
+    if (wanted.some((url) => elementUrls.has(url))) return true;
+    styleUrls ||= readStyles();
+    if (wanted.some((url) => styleUrls.has(url))) return true;
+    return stylesComplete ? false : null;
+  };
+}
+// @end-shared imagePreloadUse
+
+// @shared srcsetElement
+// The element whose srcset gave an image its file: the <source> of its <picture> whose srcset holds
+// the currentSrc of the image, or the <img> itself
+function srcsetElement(img) {
+  if (img.parentElement?.tagName === "PICTURE") {
+    const src = withoutHash(img.currentSrc || "");
+    const source = Array.from(img.parentElement.querySelectorAll("source")).find((s) =>
+      parseSrcset(s.getAttribute("srcset")).some((c) => withoutHash(c.url) === src)
+    );
+    if (source) return source;
+  }
+  return img;
+}
+// @end-shared srcsetElement
+
 // @shared hiddenBefore
 // Whether the page was hidden before `time`, a startTime: it loaded in a background tab, or the user
 // switched to another tab before it painted. A paint nobody saw is not the metric, and web-vitals does
