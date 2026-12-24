@@ -30,7 +30,8 @@
   document.querySelectorAll("[data-demo-n]").forEach((el) => { el.textContent = `Demo ${i + 1}/${demos.length}`; });
   const go = (file) => { location.href = file + location.search; };
 
-  addEventListener("keydown", (e) => {
+  // The greetings of public/holidays/ use this script too, and they are not in the list
+  if (here === "index.html" || i >= 0) addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
     if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
     if (e.key === "]") go(demos[(i + 1) % demos.length]);
