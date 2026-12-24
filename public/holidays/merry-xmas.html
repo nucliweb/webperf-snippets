@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="description" content="A flame chart is a Christmas tree upside down. Flip it.">
+<meta property="og:title" content="Merry Xmas from WebPerf Snippets">
+<meta property="og:description" content="A flame chart is a Christmas tree upside down. Flip it.">
+<link rel="stylesheet" href="/not-found/devtools.css">
+<link rel="stylesheet" href="/holidays/holidays.css">
+<title>Merry Xmas · WebPerf Snippets</title>
+<style>
+.stage { background: linear-gradient(#141a26, #1f1f1f 75%); }
+.tree { position: absolute; left: 50%; top: 0; bottom: 0; width: min(780px, calc(100% - 24px)); transform: translateX(-50%); }
+/* --row and --top come from the size of the stage; a flip only changes the transform */
+.tree .ev { top: 0; height: calc(var(--row) - 2px); transform: translateY(calc(var(--top) + var(--d) * var(--row))); transition: transform .7s cubic-bezier(.3, 1.2, .5, 1); transition-delay: calc(var(--d) * 22ms); }
+.tree.up .ev { transform: translateY(calc(var(--top) + (12 - var(--d)) * var(--row))); }
+.deco { opacity: 0; transition: opacity .3s; }
+.tree.up .deco { opacity: 1; transition-delay: 1s; }
+.tree:not(.up) .deco { pointer-events: none; visibility: hidden; }
+.bulb { position: absolute; width: 11px; height: 11px; margin: -5px 0 0 -5px; border-radius: 50%; pointer-events: none; }
+.bulb i { display: block; height: 100%; border-radius: 50%; background: var(--c); box-shadow: 0 0 9px 2px var(--c); animation: blink 1.6s ease-in-out infinite alternate; animation-delay: var(--w); }
+@keyframes blink { from { opacity: 1; } to { opacity: .25; } }
+.star { position: absolute; left: 50%; width: 46px; height: 46px; margin-left: -23px; padding: 0; border: 0; background: none; cursor: pointer; }
+.star svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 8px #ffd34d); }
+.trunk { position: absolute; left: 45%; width: 10%; background: #8a5a3b; color: #fff; border: 0; cursor: pointer; font: 10px var(--sans); padding: 0; overflow: hidden; }
+.gift { position: absolute; width: 44px; height: 34px; border: 0; border-radius: 3px; cursor: pointer; color: #fff; font: 700 11px var(--mono); padding: 12px 0 0;
+  background: linear-gradient(#ffe9a8 0 0) 19px 0 / 6px 11px no-repeat, linear-gradient(#ffe9a8 0 0) 0 11px / 100% 2px no-repeat, var(--c); }
+.gift::before { content: ""; position: absolute; left: 13px; top: -8px; width: 18px; height: 8px; border: 2px solid #ffe9a8; border-bottom: 0; border-radius: 9px 9px 0 0; }
+.star.sel, .trunk.sel, .gift.sel { outline: 2px solid #fff; }
+.flake { position: absolute; top: -8px; border-radius: 50%; background: #fff; pointer-events: none; animation: fall linear infinite; will-change: transform; }
+@keyframes fall { to { transform: translate3d(var(--dx), 110vh, 0); } }
+@media (prefers-reduced-motion: reduce) { .flake { display: none; } .tree * { transition-delay: 0s !important; } }
+</style>
+</head>
+<body>
+<div class="dt">
+<div data-devtools="tabs"></div>
+<div data-devtools="toolbar"></div>
+<div class="dt-body">
+  <div class="track-head"><span class="tri">&#9660;</span>Main <small>webperf-snippets.net/merry-xmas</small></div>
+  <section class="stage" id="stage" aria-label="Flame chart in the shape of a Christmas tree">
+    <div id="snow" aria-hidden="true"></div>
+    <div class="tree" id="tree"></div>
+  </section>
+  <div class="drawer">
+    <div id="info" aria-live="polite"></div>
+    <div>
+      <div class="row">
+        <button class="btn" id="flip">Flip the chart</button>
+        <button class="btn sec" id="block">Block the main thread</button>
+      </div>
+      <p id="out" aria-live="polite">The star turns with <code>requestAnimationFrame</code>. The snow and the lights are CSS animations of <code>transform</code> and <code>opacity</code>. Block the main thread and see which ones stop.</p>
+    </div>
+  </div>
+</div>
+<div class="dt-status">
+  <span class="code200">200</span><span class="path">/merry-xmas</span><a href="/">WebPerf Snippets</a>
+  <span class="grow"></span><span><kbd>F</kbd> flip &middot; <kbd>B</kbd> block</span>
+</div>
+</div>
+<script src="/not-found/devtools.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const tree = $("tree"), stage = $("stage");
+  document.querySelector(".tb-select").textContent = "webperf-snippets.net #1225 ▾";
+
+  // The Task lasts 1225 ms, 12/25. Each row is [width in %, entries], centered and inside the row
+  // above it, as the calls of a flame chart are; `cuts` split a row between its entries.
+  const TASK = 1225;
+  const ROWS = [
+    { w: 100, e: [["Task", "A long task of 1225 ms, as in 12/25. It is the widest entry, because it contains all the others: in a flame chart, the width is time and the depth is who called whom."]] },
+    { w: 94, e: [["Evaluate script", "north-pole.js, a single bundle since the first Christmas. Split it by route: nobody needs the reindeer code on the checkout page."]] },
+    { w: 88, cuts: [58], e: [["deliverPresents", "Its total time is long and its self time is short: the cost is in what it calls. Look for the wide entries with little below them."], ["readLetters", "JSON.parse of every letter at once. A worker would do it without blocking the sleigh."]] },
+    { w: 70, cuts: [34, 58], e: [["checkList", "He's making a list."], ["checkList", "He's checking it twice. The second pass gives the same result: cache the first one."], ["findNaughty", "A nested loop over children and deeds, O(n²). A Set makes it one pass."]] },
+    { w: 65, cuts: [24, 34, 58], e: [["dedupe", "Two letters from the same child count once."], ["sortByChimney", "Sorting by address before the trip saves round trips, and so does reusing a connection."], ["planRoute", "One request per house is a waterfall. Send the independent ones in parallel."], ["wrapPresents", "Wrapping is compression: Brotli or Zstandard for text, never for a JPEG, which is already wrapped."]] },
+    { w: 60, cuts: [24, 34, 58], e: [["trim", "Smaller entries matter too when there are thousands of them."], ["loadSleigh", "The sleigh holds what fits above the fold. The rest can be lazy-loaded."], ["harnessReindeer", "Nine reindeer, one connection: HTTP/2 multiplexing."], ["tieRibbons", "Decoration. It can wait for requestIdleCallback."]] },
+    { w: 46, cuts: [34, 58, 66], e: [["rudolph", "fetchpriority=\"high\". The one in front lights the way for the others; if all nine had it, none would."], ["climbChimney", "Deep call stacks look like this: many levels, each a bit narrower."], ["avoidFire", "try, catch."], ["hoHoHo", "console.log in production."]] },
+    { w: 41, cuts: [34, 58, 66], e: [["dasher", "A dash is 14 KB: about what the first round trip of a new connection can carry."], ["fillStockings", "Fill the slot with a file of its size. A 4000 px image in a 300 px stocking is wasted bytes."], ["dancer", "Dances at 60 frames per second when no task takes more than 16 ms."], ["prancer", "Animates transform, never top or left."]] },
+    { w: 36, cuts: [34, 58, 66], e: [["vixen", "Short, but called in every frame."], ["eatCookies", "Third-party cookies, mostly. They come with a glass of consent script."], ["comet", "Streams the HTML, so the head arrives before the tail."], ["cupid", "Matches selectors to elements."]] },
+    { w: 24, cuts: [42, 58], e: [["donner", "The thunder comes after the lightning: that is latency."], ["measureChimney", "offsetHeight right after a style change is a forced reflow. Measure first, change later."], ["blitzen", "The lightning: a page restored from the bfcache."]] },
+    { w: 19, cuts: [42, 58], e: [["knock", "preconnect: knock before you arrive."], ["squeeze", "Minified, and it shows."], ["wave", "navigator.sendBeacon: say goodbye without holding up the next page."]] },
+    { w: 13, e: [["scheduler.yield", "One yield between houses and children could still click on things while he works."]] },
+    { w: 6, e: [["🎁", "The deepest call: a present. Everything under it in the tree is there to deliver this one."]] },
+  ];
+  const GREENS = ["#4fae63", "#6cc07a", "#3f9a56", "#83cc8c", "#57b36f", "#74b85f"];
+  const edges = (r) => [(100 - r.w) / 2, ...(r.cuts || []), (100 + r.w) / 2];
+  const INTRO = `<h1>Merry Xmas!</h1><p>A flame chart in DevTools grows down from the task. Flip it, as the first flame graphs were drawn, and there has been a Christmas tree in every long task all along.</p><p>Click an entry, a gift or the star.</p>`;
+
+  let selected = null;
+  function select(el, title, dur, note) {
+    selected?.classList.remove("sel");
+    selected = el;
+    el.classList.add("sel");
+    $("info").innerHTML = "<h2></h2><p></p>";
+    const [h, p] = $("info").children;
+    h.textContent = title;
+    if (dur) h.insertAdjacentHTML("beforeend", `<span class="dur">${dur}</span>`);
+    p.textContent = note;
+  }
+  const ms = (pct) => Math.round((pct / 100) * TASK) + " ms";
+
+  ROWS.forEach((row, d) => {
+    const at = edges(row);
+    row.e.forEach(([name, note], i) => {
+      const width = at[i + 1] - at[i];
+      const inner = ROWS[d + 1] ? edges(ROWS[d + 1]) : [0, 0];
+      const child = Math.max(0, Math.min(at[i + 1], inner.at(-1)) - Math.max(at[i], inner[0]));
+      const b = document.createElement("button");
+      b.className = "ev";
+      b.style.cssText = `--d:${d};left:${at[i]}%;width:calc(${width}% - 1px);background:${d === 0 ? "#8f9399" : GREENS[(d * 2 + i) % GREENS.length]}`;
+      b.innerHTML = `<span class="lbl">${name}</span>` + (d === 0 ? `<span class="hatch" style="left:${(50 / TASK) * 100}%"></span>` : "");
+      const dur = `${ms(width)} (self ${ms(width - child)})`;
+      b.setAttribute("aria-label", `${name}, ${dur}`);
+      b.addEventListener("click", () => select(b, name, dur, note));
+      b.addEventListener("pointermove", (e) => window.__tip.show(`<span class="t-dur">${ms(width)}</span><b>${name}</b>`, e.clientX, e.clientY));
+      b.addEventListener("pointerleave", () => window.__tip.hide());
+      tree.appendChild(b);
+    });
+  });
+
+  // ---- Decoration, only on the flipped chart
+  const deco = (tag, cls, title, note) => {
+    const el = document.createElement(tag);
+    el.className = `deco ${cls}`;
+    if (title) {
+      el.setAttribute("aria-label", title);
+      el.addEventListener("click", () => select(el, title, "", note));
+    }
+    tree.appendChild(el);
+    return el;
+  };
+  const star = deco("button", "star", "LCP", "The largest contentful paint of the tree. It is in the HTML and has fetchpriority=\"high\", so nothing gets there before it. Never lazy-load the star.");
+  star.innerHTML = `<svg viewBox="-12 -12 24 24"><path fill="#ffd34d" d="M0-11 2.9-3.9 10.5-3.4 4.6 1.5 6.5 8.9 0 4.8-6.5 8.9-4.6 1.5-10.5-3.4-2.9-3.9z"/></svg>`;
+  const trunk = deco("button", "trunk", "Event loop", "It holds everything up, and it can only do one thing at a time.");
+  const gifts = [
+    [10, "#c2413b", ".br", "gift.br", "Wrapped in Brotli at build time: level 11 costs nothing to who opens it."],
+    [26, "#3f6fc4", ".avif", "gift.avif", "Smaller than it looked as a JPEG. It came with width and height, so nothing moved when it arrived."],
+    [63, "#8a56c2", "304", "gift from last year", "304 Not Modified: the same present as last year. It was a good one."],
+    [79, "#b5533c", "404", "gift not found", "There is a page for that too. Several, actually: try a URL that does not exist."],
+  ].map(([x, c, label, title, note]) => {
+    const g = deco("button", "gift", title, note);
+    g.style.left = x + "%";
+    g.style.setProperty("--c", c);
+    g.textContent = label;
+    return g;
+  });
+  const BULBS = ["#ff5a4e", "#ffd34d", "#6db3ff", "#ff8ad8", "#ffffff"];
+  const bulbs = [];
+  ROWS.forEach((row, d) => {
+    if (d < 2 || d > 11) return;
+    const [a, z] = [edges(row)[0], edges(row).at(-1)];
+    // The tips of the branches, and one inside every other row
+    for (const x of d % 2 ? [a, z] : [a, a + (z - a) * (0.3 + (d % 3) * 0.2), z]) {
+      const b = deco("span", "bulb");
+      b.style.left = x + "%";
+      b.style.setProperty("--c", BULBS[bulbs.length % BULBS.length]);
+      b.style.setProperty("--w", `${-(bulbs.length * 0.37) % 3.2}s`);
+      b.innerHTML = "<i></i>";
+      bulbs.push([b, d]);
+    }
+  });
+
+  if (!still) {
+    for (let i = 0; i < 70; i++) {
+      const f = document.createElement("span");
+      const size = 2 + Math.random() * 4, time = 7 + Math.random() * 9;
+      f.className = "flake";
+      f.style.cssText = `left:${Math.random() * 100}%;width:${size}px;height:${size}px;opacity:${0.25 + Math.random() * 0.6};--dx:${Math.random() * 120 - 60}px;animation-duration:${time}s;animation-delay:${-Math.random() * time}s`;
+      $("snow").appendChild(f);
+    }
+  }
+
+  function layout() {
+    const h = stage.clientHeight, top = 52, ground = 46;
+    const row = Math.min(30, (h - top - ground) / ROWS.length);
+    const y0 = top + (h - top - ground - row * ROWS.length) / 2, base = y0 + row * ROWS.length;
+    tree.style.setProperty("--row", row + "px");
+    tree.style.setProperty("--top", y0 + "px");
+    star.style.top = y0 - 44 + "px";
+    trunk.style.top = base - 2 + "px";
+    trunk.style.height = "36px";
+    for (const g of gifts) g.style.top = base + 6 + "px";
+    for (const [b, d] of bulbs) b.style.top = y0 + (12 - d + 0.85) * row + "px";
+  }
+  new ResizeObserver(layout).observe(stage);
+  layout();
+
+  const flip = () => { clearTimeout(first); tree.classList.toggle("up"); };
+  const first = setTimeout(() => tree.classList.add("up"), still ? 0 : 1400);
+  $("flip").addEventListener("click", flip);
+
+  // ---- The star needs the main thread; the snow and the lights do not
+  const svg = star.firstChild;
+  let last = 0, gap = 0;
+  function frame(now) {
+    if (last) gap = Math.max(gap, now - last);
+    last = now;
+    if (!still) svg.style.transform = `rotate(${Math.sin(now / 500) * 22}deg) scale(${1 + Math.sin(now / 260) * 0.08})`;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+  async function block() {
+    const b = $("block");
+    if (b.disabled) return;
+    b.disabled = true;
+    tree.classList.add("up");
+    $("out").textContent = `Blocking for ${TASK} ms…`;
+    await nextPaint();
+    gap = 0;
+    const end = performance.now() + TASK;
+    while (performance.now() < end);
+    await nextPaint();
+    await nextPaint();
+    $("out").innerHTML = still
+      ? `The main thread went ${Math.round(gap)} ms without a frame. With animations on, the star would have stopped and the snow would not.`
+      : `The star stopped for <b class="poor">${Math.round(gap)} ms</b>. The snow kept falling and the lights kept blinking: the compositor runs animations of <code>transform</code> and <code>opacity</code> without the main thread.`;
+    b.disabled = false;
+  }
+  $("block").addEventListener("click", block);
+  addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (e.key === "f" || e.key === "F") flip();
+    else if (e.key === "b" || e.key === "B") block();
+    else if (e.key === "Escape") { selected?.classList.remove("sel"); selected = null; $("info").innerHTML = INTRO; }
+  });
+  $("info").innerHTML = INTRO;
+})();
+</script>
+</body>
+</html>
