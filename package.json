@@ -56,18 +56,18 @@
   "author": "Joan Leon | @nucliweb",
   "license": "MIT",
   "dependencies": {
-    "@dagrejs/dagre": "^3.1.4",
-    "@mdn/browser-compat-data": "^8.1.13",
+    "@dagrejs/dagre": "^3.1.5",
+    "@mdn/browser-compat-data": "^8.1.14",
     "gray-matter": "^4.0.3",
-    "highlight.js": "^11.12.0",
-    "next": "^16.5.1",
+    "highlight.js": "^11.13.0",
+    "next": "^16.5.3",
     "nextra": "^4.6.1",
     "nextra-theme-docs": "^4.6.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "pagefind": "^1.6.0",
     "terser": "^5.51.4",
