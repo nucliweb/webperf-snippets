@@ -8,6 +8,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.10.0] — 2026-12-27
+
+The image snippets explain why the browser downloaded the file it did: Image-Element-Audit validates `srcset`, `sizes` and the `<source>`s of a `<picture>`, tells a preload of the wrong file from no preload, and Oversized-Images gives the cause of each oversized image. Several checks stop reporting problems that are not there: a preload with `fetchpriority="low"` of a file the page does not wait for, CSS that compresses below the 14 KB budget, and image preloads that count as used because the preload requested them. The extension reaches 0.9.0 with these snippets and is in the Chrome Web Store, and the CLI 1.22.0 (see [`cli/CHANGELOG.md`](cli/CHANGELOG.md)) ships them.
+
 ### Added
 - Two greetings drawn as recordings of the Performance panel. [/merry-xmas](https://webperf-snippets.net/merry-xmas) flips a flame chart into a Christmas tree, and shows which animations stop when the main thread is blocked. [/happy-new-year](https://webperf-snippets.net/happy-new-year) is a long task with as many milliseconds as the new year, whose flame chart spells it: it runs as one task or in pieces, one per frame with `scheduler.yield()`, and compares the frames, the longest freeze and the input delay of both. The year is the one of the date, so the page works every year.
 - The 404 page is a demo of the Performance panel of DevTools, one of six picked at random, each explaining what it shows: a recording whose flame chart spells 404, live metrics measured on the 404 page itself, a missing `page-found` mark with a console to add it, a game of splitting long tasks with `scheduler.yield()` before inputs land on them, which scores more the closer to the last moment, a trace that shows the 404 when you zoom in, and the filmstrip of a page that loads and then finds out it does not exist. `[` and `]` switch demos, `1` to `6` open one, `R` a random one and `0` the list of all of them; `?demo=` opens a given one, such as `/anything?demo=4`.

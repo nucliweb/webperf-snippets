@@ -8,11 +8,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 
 ## [Unreleased]
 
+## [1.22.0] — 2026-12-27
+
+It ships the snippets of the collection 2.10.0, whose image checks explain why the browser downloaded each file, and it records whether a page was measured with a saved storage state. The `audit` workflow detects redirects within the origin and no longer fails pages for low-priority preloads and compressed CSS that are fine.
+
 ### Added
+- Image-Element-Audit and Oversized-Images, of the collection 2.10.0, check `srcset`, `sizes`, `<picture>` and image preloads. Some of their issues are errors, `srcset-invalid-descriptor`, `srcset-mixed-descriptors`, `sizes-invalid-length` and `picture-type-mismatch`, so an `audit` that exited with 0 can exit with 1 on a page with that markup.
 - The `audit` workflow runs Client-Side-Redirect-Detection as its `redirects` step, after `ttfb`: a URL that the server redirects within its origin reports `server-redirects` (warning), and one that redirects with JavaScript reports `same-origin-navigation` (info). A redirect to another origin, such as `http` to `https`, stays out of sight of the page.
 - `conditions` says `storageState: true` when the page was loaded with `--storage-state`, or with the state of its variant in a matrix, never its path or its content, and `--baseline` warns when only one side has it: a page with a consent or a session can load other files. A baseline of an earlier CLI does not record it, and the warning says so.
 
+### Changed
+- Image-Element-Audit, of the collection 2.10.0, no longer reports `lcp-not-decoding-sync`, and `lcp-not-preloaded` is info when the LCP image is in the HTML.
+
 ### Fixed
+- Resource-Hints and Resource-Hints-Validation, of the collection 2.10.0, report an image preload whose file no element shows, which they counted as used, and leave out a preload whose `media` does not match the viewport.
 - The `audit` workflow failed pages for two things that are not errors: a preload with `fetchpriority="low"` of a file the page does not wait for, such as an `async` script, and render-blocking CSS above 14 KB uncompressed that is below it compressed. A page with them has fewer errors than before, and `low-priority-loaded-early` is gone, which `--baseline` sees as fixed; the exit code with the default `--fail-on` can go from 1 to 0.
 
 ## [1.21.0] — 2026-12-04
