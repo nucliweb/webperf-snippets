@@ -57,8 +57,8 @@ async function main() {
   // measured once, before Chromium starts, so its processes do not slow the benchmark down.
   const machine = machineOf();
   // The browser is the one of the run the report keeps: the run itself, or the median one
-  const conditionsFor = ({ viewport, cpu, network, browser }) =>
-    measurementConditions({ viewport, waitMs, cpu, network, browser, machine, ...(items ? { snippet: items[0].path } : { workflow: values.workflow ?? "core-web-vitals" }) });
+  const conditionsFor = ({ viewport, cpu, network, storageState, browser }) =>
+    measurementConditions({ viewport, waitMs, cpu, network, storageState, browser, machine, ...(items ? { snippet: items[0].path } : { workflow: values.workflow ?? "core-web-vitals" }) });
 
   // The path of the snippet of each result, for the list of issues of the report
   const pathOf = pathsOfRun({ items: items ?? [], workflow, rules: RULES });

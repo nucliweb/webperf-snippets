@@ -10,6 +10,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 
 ### Added
 - The `audit` workflow runs Client-Side-Redirect-Detection as its `redirects` step, after `ttfb`: a URL that the server redirects within its origin reports `server-redirects` (warning), and one that redirects with JavaScript reports `same-origin-navigation` (info). A redirect to another origin, such as `http` to `https`, stays out of sight of the page.
+- `conditions` says `storageState: true` when the page was loaded with `--storage-state`, or with the state of its variant in a matrix, never its path or its content, and `--baseline` warns when only one side has it: a page with a consent or a session can load other files. A baseline of an earlier CLI does not record it, and the warning says so.
 
 ### Fixed
 - The `audit` workflow failed pages for two things that are not errors: a preload with `fetchpriority="low"` of a file the page does not wait for, such as an `async` script, and render-blocking CSS above 14 KB uncompressed that is below it compressed. A page with them has fewer errors than before, and `low-priority-loaded-early` is gone, which `--baseline` sees as fixed; the exit code with the default `--fail-on` can go from 1 to 0.
