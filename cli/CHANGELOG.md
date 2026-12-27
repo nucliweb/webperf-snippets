@@ -8,6 +8,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 
 ## [Unreleased]
 
+### Added
+- The `audit` workflow runs Client-Side-Redirect-Detection as its `redirects` step, after `ttfb`: a URL that the server redirects within its origin reports `server-redirects` (warning), and one that redirects with JavaScript reports `same-origin-navigation` (info). A redirect to another origin, such as `http` to `https`, stays out of sight of the page.
+
 ## [1.21.0] — 2026-12-04
 
 With `--baseline`, the human and markdown reports open with the verdict of the comparison, so the comment of a pull request says in its first line whether the page got slower, and the tests of the CLI check CSS-Complexity against css-analyzer 10.

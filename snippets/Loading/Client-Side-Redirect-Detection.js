@@ -103,7 +103,8 @@
       type: 'Same-origin navigation',
       from: referrerPath,
       to: currentPath,
-      severity: 'warning'
+      // A click on a link of the same origin leaves the same trace, so it is a hint, not a finding
+      severity: 'info'
     });
   }
 
@@ -159,7 +160,7 @@
       duration: domContentLoaded.toFixed(1) + 'ms',
       size: (responseSize / 1024).toFixed(1) + ' KB',
       note: 'Small page that loads quickly - possible redirect page',
-      severity: 'warning'
+      severity: 'info'
     });
   }
 
@@ -341,7 +342,7 @@
     issues: [
       ...(serverRedirects > 0 ? [{ code: "server-redirects", severity: "warning", message: `${serverRedirects} server-side redirect(s) detected (${Math.round(redirectTime)}ms)` }] : []),
       ...(documentNavigations.length > 0 ? [{ code: "document-navigation", severity: "error", message: `${documentNavigations.length} same-origin document navigation(s) detected, likely a client-side redirect` }] : []),
-      ...indicators.filter(i => i.severity === "warning").map(i => ({ code: i.code, severity: "warning", message: i.type })),
+      ...indicators.filter(i => i.code).map(i => ({ code: i.code, severity: i.severity, message: i.code === "same-origin-navigation" ? `Same-origin navigation from ${i.from}: a link or a client-side redirect` : i.type })),
     ],
   };
 })();

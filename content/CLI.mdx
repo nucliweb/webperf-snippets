@@ -263,6 +263,7 @@ The audit runs these checks on one page load. Only an issue of severity `error` 
 | `priority-hints`     | `fetchpriority` on the images that matter                              |
 | `critical-css`       | Critical CSS inlined in the head                                       |
 | `ttfb`               | Time to first byte split into its sub-parts                            |
+| `redirects`          | Redirects of the server before the page, and hints of a client-side redirect |
 | `script-parties`     | First-party and third-party scripts                                    |
 | `script-loading`     | Loading strategy of every script                                       |
 | `compression`        | Text resources sent without compression                                |
@@ -584,7 +585,7 @@ A follow-up informs: the `error` issues it reports appear in the report and do n
 
 ## Audit a page
 
-The `audit` workflow runs the snippets of the audit of the [DevTools extension](/extension): render-blocking resources, resource hints, critical CSS, TTFB, scripts, fonts, images, video and the size of the DOM. Its JSON output starts with `overview` and `issues`, every issue of every snippet in one list, errors first, so a script, a hook or an agent reads what to fix without going through every result.
+The `audit` workflow runs the snippets of the audit of the [DevTools extension](/extension): render-blocking resources, resource hints, critical CSS, TTFB, redirects, scripts, fonts, images, video and the size of the DOM. Its JSON output starts with `overview` and `issues`, every issue of every snippet in one list, errors first, so a script, a hook or an agent reads what to fix without going through every result.
 
 From an npm script, with the dev server running:
 

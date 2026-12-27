@@ -56,6 +56,11 @@ beforeAll(
           );
           return;
         }
+        if (req.url === "/moved") {
+          res.writeHead(301, { Location: "/" });
+          res.end();
+          return;
+        }
         if (req.url === "/uncompressed") {
           res.writeHead(200, { "Content-Type": "text/html" });
           res.end('<!DOCTYPE html><html><head><meta charset="utf-8"><title>t</title><script src="/big.js"></script></head><body><h1>t</h1></body></html>');
@@ -174,6 +179,16 @@ describe("Audit snippets — green fixture (no violations)", () => {
   );
 
   it(
+    "redirects — 🟢 no redirect on a page loaded directly",
+    async () => {
+      const [r] = await runAudit(baseUrl, step("redirects"));
+      expect(r.status).toBe("ok");
+      expect(r.issues).toEqual([]);
+    },
+    30000,
+  );
+
+  it(
     "compression — 🟢 no text resource goes out uncompressed",
     async () => {
       const [r] = await runAudit(baseUrl, step("compression"));
@@ -252,6 +267,16 @@ describe("Audit snippets — violations fixture (deliberate issues)", () => {
       expect(r.status).toBe("ok");
       expect(r.count).toBeGreaterThan(0);
       expect(r.issues.some((i) => i.severity === "error")).toBe(true);
+    },
+    30000,
+  );
+
+  it(
+    "redirects — 🟡 flags a server redirect to the audited page",
+    async () => {
+      const [r] = await runAudit(`${baseUrl}/moved`, step("redirects"));
+      expect(r.status).toBe("ok");
+      expect(r.issues).toContainEqual(expect.objectContaining({ code: "server-redirects", severity: "warning" }));
     },
     30000,
   );
