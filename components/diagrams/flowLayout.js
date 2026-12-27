@@ -136,7 +136,9 @@ function countCrossings(routed) {
 // mirrored when that follows the edges better.
 function place(boxes, edges, cfg) {
   const lr = cfg.direction === "LR";
-  const build = () => {
+  // `turn` is the edge dagre is told about first: the edges keep their own order, only the order they are
+  // inserted in the graph rotates, which changes where dagre's ordering heuristic starts from.
+  const build = (turn) => {
     const g = new graphlib.Graph({ multigraph: true });
     g.setGraph({
       rankdir: lr ? "LR" : "TB",
@@ -148,17 +150,15 @@ function place(boxes, edges, cfg) {
     });
     g.setDefaultEdgeLabel(() => ({}));
     for (const b of boxes) g.setNode(b.id, { width: b.w, height: b.h });
-    const named = edges.map((e, i) => {
-      const label = measureEdgeLabel(e.label, cfg.labelMax);
-      const name = `e${i}`;
-      g.setEdge(e.from, e.to, { width: label ? label.w : 0, height: label ? label.h : 0, labelpos: "c" }, name);
-      return { ...e, label, name };
-    });
+    const named = edges.map((e, i) => ({ ...e, label: measureEdgeLabel(e.label, cfg.labelMax), name: `e${i}` }));
+    for (const e of [...named.slice(turn), ...named.slice(0, turn)]) {
+      g.setEdge(e.from, e.to, { width: e.label ? e.label.w : 0, height: e.label ? e.label.h : 0, labelpos: "c" }, e.name);
+    }
     return { g, named };
   };
 
-  const solve = (constraints) => {
-    const { g, named } = build();
+  const solve = (constraints, turn) => {
+    const { g, named } = build(turn);
     layout(g, constraints.length > 0 ? { constraints } : undefined);
     const pos = new Map(boxes.map((b) => [b.id, { x: g.node(b.id).x - b.w / 2, y: g.node(b.id).y - b.h / 2 }]));
     const out = named.map((e) => {
@@ -182,7 +182,7 @@ function place(boxes, edges, cfg) {
     return { pos, edges: out };
   };
 
-  const first = solve([]);
+  const first = solve([], 0);
 
   // Consecutive siblings, in the order of their edges, that sit on the same rank: only those have an order.
   const targets = new Map();
@@ -203,10 +203,18 @@ function place(boxes, edges, cfg) {
   }
   if (pairs.length === 0) return first;
 
-  // dagre's arrangement can cross edges that the opposite order of the same siblings keeps apart, so when
-  // it crosses, that order is tried too and the arrangement with fewer crossings is the one to start from.
-  const reversed = countCrossings(first.edges) > 0 ? solve(pairs.map(([left, right]) => ({ left: right, right: left }))) : null;
-  const base = reversed && countCrossings(reversed.edges) < countCrossings(first.edges) ? reversed : first;
+  // dagre's ordering is a heuristic that depends on the order of the edges, so its arrangement can cross
+  // edges that another insertion order keeps apart. When it crosses, the other turns are tried too and the
+  // arrangement with the fewest crossings is the one to start from.
+  let base = first;
+  let turn = 0;
+  for (let t = 1; t < edges.length && countCrossings(base.edges) > 0; t++) {
+    const trial = solve([], t);
+    if (countCrossings(trial.edges) < countCrossings(base.edges)) {
+      base = trial;
+      turn = t;
+    }
+  }
 
   const agreement = (res) => pairs.filter(([a, b]) => center(res, a, orderAxis) < center(res, b, orderAxis)).length;
   if (agreement(base) === pairs.length) return base;
@@ -215,12 +223,12 @@ function place(boxes, edges, cfg) {
   // if that crosses edges, add the pairs one at a time and keep each one that does not.
   const limit = countCrossings(base.edges);
   const asConstraints = (list) => list.map(([left, right]) => ({ left, right }));
-  const everything = solve(asConstraints(pairs));
+  const everything = solve(asConstraints(pairs), turn);
   if (countCrossings(everything.edges) <= limit) return everything;
   const accepted = [];
   let current = base;
   for (const pair of pairs) {
-    const trial = solve(asConstraints([...accepted, pair]));
+    const trial = solve(asConstraints([...accepted, pair]), turn);
     if (countCrossings(trial.edges) <= limit) {
       accepted.push(pair);
       current = trial;
