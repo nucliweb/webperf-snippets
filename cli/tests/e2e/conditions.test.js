@@ -107,6 +107,27 @@ describe("the conditions in the JSON", () => {
     ]);
   }, 120000);
 
+  it("say that a page was loaded with a saved storage state, and the comparison with a run without it warns", async () => {
+    const statePath = join(dir, "consent.json");
+    writeFileSync(statePath, JSON.stringify({ cookies: [{ name: "consent", value: "secret-value", domain: "127.0.0.1", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] }));
+    const plain = await cli(`${baseUrl}/home`, "--json", "--snippet", "TTFB");
+    const baselinePath = join(dir, "plain.json");
+    writeFileSync(baselinePath, plain.stdout);
+    const { stdout, said: output } = await cli(`${baseUrl}/home`, "--json", "--snippet", "TTFB", "--storage-state", statePath, "--baseline", baselinePath);
+    const report = JSON.parse(stdout);
+    expect(report.conditions, output).toEqual({ viewport: "mobile", snippet: "Loading/TTFB", waitMs: 500, storageState: true, browser, cliVersion, machine });
+    expect(report.baseline.warnings).toContainEqual(expect.stringMatching(/storage state/));
+    expect(stdout).not.toMatch(/consent\.json|secret-value/);
+  }, 60000);
+
+  it("of a matrix say which combinations used a storage state", async () => {
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ cookies: [], origins: [] }));
+    const matrixPath = join(dir, "matrix-variants.json");
+    writeFileSync(matrixPath, JSON.stringify({ urls: { home: `${baseUrl}/home` }, devices: { phone: { viewport: "mobile" } }, variants: { "no-consent": {}, consent: { storageState: "state.json" } } }));
+    const { stdout, said: output } = await cli("--matrix", matrixPath, "--json", "--snippet", "TTFB");
+    expect(JSON.parse(stdout).combinations.map((c) => [c.variant, c.conditions.storageState]), output).toEqual([["no-consent", undefined], ["consent", true]]);
+  }, 60000);
+
   it("leave the human and markdown reports as they are", async () => {
     const human = await cli(`${baseUrl}/home`);
     expect(human.code, human.said).toBe(0);

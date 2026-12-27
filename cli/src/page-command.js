@@ -26,7 +26,7 @@ export async function runPage(options, { measureWith, conditionsFor, pathOf, fie
   if (!live) progress.expectRuns(runCount ?? 1);
   // When the measurement started, in UTC
   const date = new Date().toISOString();
-  const pageOf = (measured) => pageReport(measured, { date, pathOf, conditions: conditionsFor({ viewport: viewportName, cpu, network, browser: measured.browser }) });
+  const pageOf = (measured) => pageReport(measured, { date, pathOf, conditions: conditionsFor({ viewport: viewportName, cpu, network, storageState, browser: measured.browser }) });
   // The median run of several, with their runs field; one run without --runs has none, as always
   const medianOf = (median) => (runCount == null ? median.payload : { ...median.payload, runs: median.runs });
 

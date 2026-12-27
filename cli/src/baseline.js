@@ -237,6 +237,16 @@ function profileWarning(base, current) {
   return `the baseline was measured in a ${was} browser profile, and this run in a ${is} one; Chromium ignores preconnect hints in a private profile, so timings can differ for that alone`;
 }
 
+// A consent cookie or a session changes what a page loads. A baseline of CLI 1.21.0 or earlier does not
+// record its state, so one without it says that it is not recorded, not that there was none.
+function storageStateWarning(base, current) {
+  if (!base || !current || Boolean(base.storageState) === Boolean(current.storageState)) return null;
+  const sides = base.storageState
+    ? "the baseline was loaded with a saved storage state, and this run without one"
+    : "the baseline does not record a saved storage state, and this run was loaded with one";
+  return `${sides}; a page with a consent or a session can load other files`;
+}
+
 const valueCount = (payload, metric) => measured(payload, metric).values?.length ?? 1;
 
 // Why five runs can leave four values, when a run failed; a run that missed a metric alone does not count
@@ -282,6 +292,8 @@ function warningsOf(base, current, metrics) {
     if (runCount(base) !== runCount(current)) warnings.push(`the baseline has ${runCount(base)} runs, and this run ${runCount(current)}`);
     warnings.push(...statisticsWarnings(base, current, metrics));
   }
+  const state = storageStateWarning(b, c);
+  if (state) warnings.push(state);
   const machine = machineWarning(b?.machine, c?.machine);
   if (machine) warnings.push(machine);
   const browser = browserWarning(b, c);

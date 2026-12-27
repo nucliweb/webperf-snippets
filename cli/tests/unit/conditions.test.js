@@ -29,6 +29,13 @@ describe("the conditions of a measurement", () => {
     });
   });
 
+  // The state holds cookies and tokens: the conditions say that there was one, never what it is or its path
+  it("say that the page was loaded with a saved storage state, without naming it", () => {
+    const withState = measurementConditions({ viewport: "mobile", workflow: "audit", waitMs: 3000, storageState: "/home/ana/consent.json" });
+    expect(withState).toEqual({ viewport: "mobile", workflow: "audit", waitMs: 3000, storageState: true, cliVersion });
+    expect(measurementConditions({ viewport: "mobile", workflow: "audit", waitMs: 3000, storageState: undefined })).not.toHaveProperty("storageState");
+  });
+
   // A run without throttling keeps the conditions of earlier versions, so the baselines they wrote compare
   // with it as before
   it("name only the throttling that was given, and none without it", () => {
