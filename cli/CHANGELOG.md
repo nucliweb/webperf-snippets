@@ -11,6 +11,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 ### Added
 - The `audit` workflow runs Client-Side-Redirect-Detection as its `redirects` step, after `ttfb`: a URL that the server redirects within its origin reports `server-redirects` (warning), and one that redirects with JavaScript reports `same-origin-navigation` (info). A redirect to another origin, such as `http` to `https`, stays out of sight of the page.
 
+### Fixed
+- The `audit` workflow failed pages for two things that are not errors: a preload with `fetchpriority="low"` of a file the page does not wait for, such as an `async` script, and render-blocking CSS above 14 KB uncompressed that is below it compressed. A page with them has fewer errors than before, and `low-priority-loaded-early` is gone, which `--baseline` sees as fixed; the exit code with the default `--fail-on` can go from 1 to 0.
+
 ## [1.21.0] — 2026-12-04
 
 With `--baseline`, the human and markdown reports open with the verdict of the comparison, so the comment of a pull request says in its first line whether the page got slower, and the tests of the CLI check CSS-Complexity against css-analyzer 10.

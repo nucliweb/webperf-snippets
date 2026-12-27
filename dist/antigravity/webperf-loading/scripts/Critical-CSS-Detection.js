@@ -20,6 +20,8 @@
     if (perfEntry && perfEntry.renderBlockingStatus !== void 0) isRenderBlocking = perfEntry.renderBlockingStatus === "blocking"; else isRenderBlocking = media === "all" || media === "" || media === "screen" || media.toLowerCase().includes("screen") && !media.toLowerCase().includes("print");
     const transferSize = perfEntry ? perfEntry.transferSize : 0;
     const decodedSize = perfEntry ? perfEntry.decodedBodySize : 0;
+    const encodedSize = perfEntry ? perfEntry.encodedBodySize : 0;
+    const sizeUnknown = new URL(href).origin !== location.origin && encodedSize === 0 && decodedSize === 0;
     const preloadLink = document.querySelector(`link[rel="preload"][as="style"][href="${href}"]`);
     let ruleCount = 0;
     let corsBlocked = false;
@@ -36,6 +38,8 @@
       isRenderBlocking: isRenderBlocking,
       transferSize: transferSize,
       decodedSize: decodedSize,
+      encodedSize: encodedSize,
+      sizeUnknown: sizeUnknown,
       ruleCount: ruleCount,
       corsBlocked: corsBlocked,
       preloaded: preloadLink !== null
@@ -56,9 +60,11 @@
   const nonBlockingCSS = externalCSSData.filter(s => !s.isRenderBlocking);
   const totalInlineBytes = inlineStyles.reduce((sum, s) => sum + s.size, 0);
   const totalRenderBlockingDecoded = renderBlockingCSS.reduce((sum, s) => sum + s.decodedSize, 0);
+  const totalRenderBlockingEncoded = renderBlockingCSS.reduce((sum, s) => sum + s.encodedSize, 0);
+  const sizeUnknownCount = externalCSSData.filter(s => s.sizeUnknown).length;
   const totalExternalTransfer = externalCSSData.reduce((sum, s) => sum + s.transferSize, 0);
   if (renderBlockingCSS.length > 0) {
-    const budgetPct = Math.min(totalRenderBlockingDecoded / criticalBudget * 100, 200);
+    const budgetPct = Math.min(totalRenderBlockingEncoded / criticalBudget * 100, 200);
     const barWidth = Math.min(Math.round(budgetPct / 10), 20);
     "█".repeat(barWidth), "░".repeat(20 - barWidth);
   } else {
@@ -75,18 +81,18 @@
     message: "No critical CSS inlined: all CSS loads via render-blocking requests",
     suggestion: "Extract above-the-fold styles into a <style> tag in <head> and defer the rest"
   });
-  if (totalRenderBlockingDecoded > criticalBudget) issues.push({
+  if (totalRenderBlockingEncoded > criticalBudget) issues.push({
     code: "render-blocking-over-budget",
     severity: "high",
-    message: `Render-blocking CSS (${formatBytes(totalRenderBlockingDecoded)}) exceeds the 14 KB critical budget`,
+    message: `Render-blocking CSS (${formatBytes(totalRenderBlockingEncoded)} compressed) exceeds the 14 KB critical budget`,
     suggestion: "Inline critical CSS and defer non-critical stylesheets using the media/onload pattern"
   });
-  const largeUnpreloaded = renderBlockingCSS.filter(s => !s.preloaded && s.transferSize > 10 * 1024);
+  const largeUnpreloaded = renderBlockingCSS.filter(s => !s.preloaded && s.encodedSize > 10 * 1024);
   if (largeUnpreloaded.length > 0) issues.push({
     code: "large-not-preloaded",
     severity: "medium",
     message: `${largeUnpreloaded.length} large render-blocking stylesheet(s) without preload`,
-    details: largeUnpreloaded.map(s => `• ${s.filename} (${formatBytes(s.transferSize)})`),
+    details: largeUnpreloaded.map(s => `• ${s.filename} (${formatBytes(s.encodedSize)})`),
     suggestion: 'Add <link rel="preload" as="style" href="..."> to start download earlier'
   });
   if (totalInlineBytes > criticalBudget) issues.push({
@@ -102,6 +108,12 @@
     message: `${bodyInlineStyles.length} inline style block(s) found in <body>`,
     suggestion: "Move critical styles to <head> to avoid potential render-blocking reflows"
   });
+  if (sizeUnknownCount > 0) issues.push({
+    code: "unknown-size",
+    severity: "info",
+    message: `${sizeUnknownCount} stylesheet(s) have an unknown size (missing Timing-Allow-Origin); the sizes are a lower bound`,
+    suggestion: "Send Timing-Allow-Origin with these stylesheets, or read their size in the Network panel"
+  });
   if (issues.length > 0) {
     issues.forEach(issue => {
       issue.severity === "high" || issue.severity;
@@ -113,28 +125,32 @@
     script: "Critical-CSS-Detection",
     status: "ok",
     count: externalCSSData.length,
+    corsLimitedAnalysis: sizeUnknownCount > 0,
     details: {
       renderBlockingCount: renderBlockingCSS.length,
       nonBlockingCount: nonBlockingCSS.length,
       inlineCount: inlineStyles.length,
       totalExternalTransferBytes: totalExternalTransfer,
+      renderBlockingEncodedBytes: totalRenderBlockingEncoded,
       renderBlockingDecodedBytes: totalRenderBlockingDecoded,
       inlineBytes: totalInlineBytes,
-      criticalBudgetBytes: criticalBudget
+      criticalBudgetBytes: criticalBudget,
+      sizeUnknownCount: sizeUnknownCount
     },
     items: externalCSSData.map(s => ({
       filename: s.filename,
       media: s.media,
       isRenderBlocking: s.isRenderBlocking,
-      transferBytes: s.transferSize,
-      decodedBytes: s.decodedSize,
+      transferBytes: s.sizeUnknown ? null : s.transferSize,
+      encodedBytes: s.sizeUnknown ? null : s.encodedSize,
+      decodedBytes: s.sizeUnknown ? null : s.decodedSize,
       ruleCount: s.ruleCount,
       preloaded: s.preloaded,
       corsBlocked: s.corsBlocked
     })),
     issues: issues.map(i => ({
       code: i.code,
-      severity: i.severity === "high" ? "error" : "warning",
+      severity: i.severity === "high" ? "error" : i.severity === "info" ? "info" : "warning",
       message: i.message
     }))
   };

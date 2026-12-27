@@ -135,7 +135,7 @@ Detects potential performance issues with rel="prefetch" resource hints by analy
 ---
 ## Priority hints audit
 
-Audits all fetchpriority attribute usage across the page, covering non-image resources (scripts, preload links, iframes), fetchpriority="low" analysis, and conflicts between preload and low priority. Identifies the LCP candidate when it lacks fetchpriority="high".
+Audits all fetchpriority attribute usage across the page, covering non-image resources (scripts, preload links, iframes) and preloads that lower the priority of a file the page waits for. Identifies the LCP candidate when it lacks fetchpriority="high".
 
 **Script:** `scripts/Priority-Hints-Audit.js`
 ---

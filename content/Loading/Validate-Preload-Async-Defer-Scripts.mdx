@@ -486,7 +486,7 @@ For consent scripts and other third-party resources:
 
 1. **Don't use `fetchpriority="high"`** - it causes the same problems as preload
 2. **If script is in `<head>`** - simple `async` is usually enough
-3. **If you must preload** - always add `fetchpriority="low"` to the script tag
+3. **If you must preload** - always add `fetchpriority="low"` to the `<link rel="preload">`, which sets the priority
 4. **Remember**: Consent banners are not critical for LCP - let them load at low priority
 
 The goal is **early start, low priority** - not high priority. Users care more about fast LCP than seeing the consent banner 50ms earlier.
