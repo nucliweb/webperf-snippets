@@ -243,7 +243,7 @@ Use this decision tree to automatically run follow-up snippets based on results:
 ### After Priority-Hints-Audit.js
 
 - **If LCP candidate lacks fetchpriority="high"** → Recommend adding it
-- **If conflicting priorities (preload + low)** → Recommend resolving conflict
+- **If a preload of a critical file has `fetchpriority="low"`** → Recommend removing `low`; on the preload of an async or defer script it is the right pattern
 - **If fetchpriority on non-critical resources** → Review priority strategy
 
 ### After Prefetch-Resource-Validation.js
@@ -261,7 +261,7 @@ Use this decision tree to automatically run follow-up snippets based on results:
 
 ### After Critical-CSS-Detection.js
 
-- **If render-blocking CSS > 14KB** → Recommend inlining critical CSS
+- **If render-blocking CSS > 14KB compressed** → Recommend inlining critical CSS
 - **If no inline CSS but has blocking stylesheets** → Suggest critical CSS extraction
 - **If CSS > 50KB total** → Run **CSS-Media-Queries-Analysis.js** to find savings
 

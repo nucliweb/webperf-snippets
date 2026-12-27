@@ -1,5 +1,5 @@
 ---
-description: "Audits fetchpriority on scripts, preloads, iframes and images, flags conflicts with preload, and finds an LCP image without fetchpriority=high."
+description: "Audits fetchpriority on scripts, preloads, iframes and images, flags low-priority preloads of critical files, and finds an LCP image without fetchpriority=high."
 browserSupport:
   - api.Element.getBoundingClientRect
   - api.PerformanceResourceTiming.decodedBodySize
@@ -16,7 +16,7 @@ import { Demo } from '../../components/Demo'
 
 # Priority hints audit
 
-Audits all `fetchpriority` attribute usage across the page, covering non-image resources (scripts, preload links, iframes), `fetchpriority="low"` analysis, and conflicts between `preload` and low priority. Identifies the LCP candidate when it lacks `fetchpriority="high"`.
+Audits all `fetchpriority` attribute usage across the page, covering non-image resources (scripts, preload links, iframes) and preloads that lower the priority of a file the page waits for. Identifies the LCP candidate when it lacks `fetchpriority="high"`.
 
 <Callout type="info">
 **Related:** Use the [Find Images With Lazy and Fetchpriority](/Loading/Find-Images-With-Lazy-and-Fetchpriority) snippet to detect the specific `loading="lazy"` + `fetchpriority="high"` conflict on images.
@@ -27,8 +27,7 @@ Audits all `fetchpriority` attribute usage across the page, covering non-image r
 | Check | Scope |
 |-------|-------|
 | Non-image resources with `fetchpriority` | `<script>`, `<link>`, `<iframe>` |
-| `<link rel="preload">` + `fetchpriority="low"` | Contradictory combination |
-| `fetchpriority="low"` on early-loaded resources | Possible misconfiguration |
+| `<link rel="preload">` + `fetchpriority="low"` on a critical file | Contradictory combination |
 | `fetchpriority="high"` on late-loaded resources | Investigate blocking dependencies |
 | LCP candidate image without `fetchpriority="high"` | Missed LCP optimization |
 
@@ -38,8 +37,7 @@ Audits all `fetchpriority` attribute usage across the page, covering non-image r
 
 | Combination | Problem |
 |-------------|---------|
-| `rel="preload"` + `fetchpriority="low"` | `preload` declares a resource as critical for the current page; `low` contradicts that |
-| `fetchpriority="low"` on a resource loaded in the first 500ms | If it loads that early, the browser may already consider it critical |
+| `rel="preload"` + `fetchpriority="low"` on the LCP image, a render-blocking stylesheet or a script that blocks the parser | The page waits for the file, and `low` makes it give way to files that can wait |
 | `fetchpriority="high"` on a resource loaded after 3s | High priority did not help, investigate render-blocking dependencies |
 | LCP image without `fetchpriority="high"` | Missed opportunity to improve Largest Contentful Paint |
 
@@ -85,7 +83,7 @@ Compare the same page with different `fetchpriority` values and watch when the L
 |--------|-------------|
 | fetchpriority | Value set on the preload link |
 | as | Resource type (`font`, `image`, `script`, etc.) |
-| Status | `✅ Good` (high), `⚠️ Conflict` (low), `ℹ️ Auto` |
+| Status | `✅ High`, `✅ Low`, `⚠️ Conflict` (low on a file the page waits for), `ℹ️ Auto` |
 | Start (ms) | Load start time from the Performance API |
 | Resource | Filename |
 
@@ -93,8 +91,7 @@ Compare the same page with different `fetchpriority` values and watch when the L
 
 | Issue | Severity | Explanation |
 |-------|----------|-------------|
-| `preload` + `fetchpriority="low"` | Error | Contradictory signals, remove or change to `high` |
-| `fetchpriority="low"` loaded in &lt;500ms | Warning | Resource may be more critical than declared |
+| `preload` + `fetchpriority="low"` on a critical file | Error | The page waits for the file, remove `low` |
 | `fetchpriority="high"` loaded after 3000ms | Warning | High priority did not help, investigate dependencies |
 | LCP candidate without `fetchpriority="high"` | Warning | Missed opportunity to improve LCP |
 
@@ -118,15 +115,20 @@ Compare the same page with different `fetchpriority` values and watch when the L
 <img src="gallery.jpg" loading="lazy" fetchpriority="low" alt="Gallery image">
 ```
 
-### Never combine `preload` with `fetchpriority="low"`
+### When to combine `preload` with `fetchpriority="low"`
+
+`preload` decides when the browser discovers a file, and `fetchpriority` how it competes once discovered. Together they start a download early without taking bandwidth from the critical files, which is the pattern for an `async` or `defer` script that needs a preload: without `low`, the preload raises it to high priority. See [Validate preload on async/defer scripts](/Loading/Validate-Preload-Async-Defer-Scripts).
 
 ```html
-<!-- ❌ Contradictory -->
-<link rel="preload" href="font.woff2" as="font" fetchpriority="low">
+<!-- ✅ Early discovery, low priority -->
+<link rel="preload" href="widget.js" as="script" fetchpriority="low">
+<script async src="widget.js"></script>
 
-<!-- ✅ Correct -->
-<link rel="preload" href="font.woff2" as="font" fetchpriority="high" crossorigin>
+<!-- ❌ Contradictory: the page waits for this image -->
+<link rel="preload" href="hero.webp" as="image" fetchpriority="low">
 ```
+
+The snippet reports the combination only on a file the page waits for: the LCP image, a stylesheet that applies, or a script in `<head>` without `async`, `defer` or `type="module"`.
 
 ### Browser support
 

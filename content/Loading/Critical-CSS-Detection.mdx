@@ -92,14 +92,15 @@ The 14 KB figure is a practical approximation. IPv6 connections use a slightly s
 |--------|-------------|
 | File | Stylesheet filename |
 | Media | `media` attribute value (blank = `all`) |
-| Transfer Size | Compressed bytes over the wire |
+| Transfer Size | Bytes over the wire, `0` when the file comes from the cache |
+| Compressed Size | Size of the compressed file, from the network or from the cache |
 | Decoded Size | Uncompressed bytes in memory |
 | Rules | Number of CSS rules (CORS-blocked files cannot be read) |
 | Preloaded | Whether a matching `<link rel="preload">` exists |
 
 ### Budget bar
 
-Shows total render-blocking CSS decoded size as a percentage of the 14 KB critical budget. Values over 100% indicate the budget is exceeded.
+Shows the compressed size of the render-blocking CSS as a percentage of the 14 KB critical budget, which is what the first round-trip carries. Values over 100% indicate the budget is exceeded.
 
 ### Inline CSS rating
 
@@ -114,7 +115,7 @@ Shows total render-blocking CSS decoded size as a percentage of the 14 KB critic
 | Issue | Severity | Impact |
 |-------|----------|--------|
 | No critical CSS inlined | High | Every page load needs a render-blocking network request |
-| Render-blocking CSS > 14 KB | High | Exceeds first TCP round-trip, delays FCP |
+| Render-blocking CSS > 14 KB compressed | High | Exceeds first TCP round-trip, delays FCP |
 | Large stylesheets without preload | Medium | Browser discovers them late in the waterfall |
 | Inline CSS > 14 KB | High | Bloats HTML, increases TTFB |
 | Inline styles in `<body>` | Medium | Risk of reflows during HTML parsing |
