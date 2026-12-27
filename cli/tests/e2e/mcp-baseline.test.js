@@ -18,8 +18,12 @@ const execute = promisify(execFile);
 // The LCP entry needs a moment after load to be reported, as the other tests of the CLI note
 const WAIT_MS = 500;
 
+// What the slow page adds to its image. The delta between two runs is this delay plus or minus the noise of
+// the machine, and a first Chromium has made the baseline over 300 ms slower, so the delay is far above it
+const SLOW_MS = 2000;
+
 // /product is fast until a test makes it slow: the same URL in the baseline and in the run, with an image
-// 800 ms later, far beyond the default threshold of LCP. /styled has a stylesheet that blocks rendering,
+// SLOW_MS later, far beyond the default threshold of LCP. /styled has a stylesheet that blocks rendering,
 // an error of the render-blocking snippet.
 const page = (img, head = "") =>
   `<!DOCTYPE html><html><head><title>Product</title>${head}</head><body><h1>Product</h1><img src="${img}" width="600" height="400" alt="Product photo"></body></html>`;
@@ -36,7 +40,7 @@ beforeAll(async () => {
       if (path === "/styled") return res.writeHead(200, { "Content-Type": "text/html" }).end(page("/hero.png", `<link rel="stylesheet" href="/style.css">`));
       if (path === "/style.css") return res.writeHead(200, { "Content-Type": "text/css" }).end("h1{color:#333}");
       if (path === "/hero.png") {
-        const delay = req.url.includes("slow") ? 800 : 0;
+        const delay = req.url.includes("slow") ? SLOW_MS : 0;
         return setTimeout(() => res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store" }).end(png), delay);
       }
       res.writeHead(404).end();
@@ -94,7 +98,7 @@ describe("a baseline on the tools that measure", () => {
     slowProduct = true;
     const after = await runSnippet({ url: `${base}/product`, snippet: "LCP", baseline: before.runId });
     expect(after.baseline.metrics.LCP).toMatchObject({ baseline: before.result.value, verdict: "regressed" });
-    expect(after.baseline.metrics.LCP.delta).toBeGreaterThan(500);
+    expect(after.baseline.metrics.LCP.delta).toBeGreaterThan(SLOW_MS / 2);
     expect(after.baseline.regressions).toEqual([expect.stringMatching(/^LCP ▲ \+\d+ms/)]);
     expect(after.baseline.warnings).toEqual(["the baseline has 1 run, so only the thresholds apply; measure both with 5 runs or more"]);
   }, 120000);
