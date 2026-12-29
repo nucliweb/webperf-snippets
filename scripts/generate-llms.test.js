@@ -14,6 +14,8 @@ test('llms.txt lists the guides before the snippets', () => {
   const txt = generateLlmsTxt(buildSnippetEntries(), buildGuideEntries())
   assert.match(txt, new RegExp(`## Guides\\n\\n- \\[WebPerf Snippets CLI\\]\\(${BASE}/CLI\\.md\\)`))
   assert.match(txt, new RegExp(`- \\[Which snippet should I use\\?\\]\\(${BASE}/which-snippet\\.md\\)`))
+  // A page of a guide folder
+  assert.match(txt, new RegExp(`- \\[Web Performance Review\\]\\(${BASE}/review/index\\.md\\)`))
   assert.ok(txt.indexOf('## Guides') < txt.indexOf('## Core Web Vitals'))
 })
 

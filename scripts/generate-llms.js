@@ -81,12 +81,19 @@ function buildSnippetEntries() {
   return entries
 }
 
-// The pages at the root of content/ marked `type: guide`, such as the CLI and Which snippet
+// The folders of content/ whose pages are guides, not snippets
+const GUIDE_FOLDERS = ['review']
+
+// The pages marked `type: guide` at the root of content/, such as the CLI and Which snippet, and in the
+// guide folders. The Markdown version of the index of a folder is <folder>/index.md.
 function buildGuideEntries() {
-  return fs.readdirSync(PAGES_DIR)
-    .filter((f) => f.endsWith('.mdx'))
-    .sort()
-    .map((f) => ({ slug: path.basename(f, '.mdx'), content: readFile(path.join(PAGES_DIR, f)) }))
+  const root = fs.readdirSync(PAGES_DIR).filter((f) => f.endsWith('.mdx'))
+  const inFolders = GUIDE_FOLDERS.flatMap((folder) =>
+    fs.readdirSync(path.join(PAGES_DIR, folder)).filter((f) => f.endsWith('.mdx')).map((f) => `${folder}/${f}`)
+  )
+  return [...root, ...inFolders]
+    .map((f) => ({ slug: f.replace(/\.mdx$/, ''), content: readFile(path.join(PAGES_DIR, f)) }))
+    .sort((a, b) => (a.slug < b.slug ? -1 : 1))
     .filter(({ content }) => /^---\n[\s\S]*?^type:\s*guide\s*$[\s\S]*?^---/m.test(content))
     .map(({ slug, content }) => ({ title: extractTitle(content) || slug, url: `${BASE_URL}/${slug}` }))
 }

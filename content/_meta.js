@@ -5,6 +5,9 @@ export default {
   "which-snippet": {
     "title": "Which snippet should I use?"
   },
+  "review": {
+    "title": "Web Performance Review"
+  },
   "CoreWebVitals": {
     "title": "Core Web Vitals"
   },
