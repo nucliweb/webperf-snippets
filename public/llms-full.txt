@@ -2,7 +2,7 @@
 
 Tested JavaScript snippets that measure and debug web performance. Your AI agent runs them for you, or you run them yourself in DevTools.
 Source: https://webperf-snippets.net
-Version: 2.9.0
+Version: 2.10.0
 
 ---
 
@@ -4289,7 +4289,8 @@ Detects redirects made in JavaScript or by an SPA router, which add latency befo
       type: 'Same-origin navigation',
       from: referrerPath,
       to: currentPath,
-      severity: 'warning'
+      // A click on a link of the same origin leaves the same trace, so it is a hint, not a finding
+      severity: 'info'
     });
   }
 
@@ -4345,7 +4346,7 @@ Detects redirects made in JavaScript or by an SPA router, which add latency befo
       duration: domContentLoaded.toFixed(1) + 'ms',
       size: (responseSize / 1024).toFixed(1) + ' KB',
       note: 'Small page that loads quickly - possible redirect page',
-      severity: 'warning'
+      severity: 'info'
     });
   }
 
@@ -4527,7 +4528,7 @@ Detects redirects made in JavaScript or by an SPA router, which add latency befo
     issues: [
       ...(serverRedirects > 0 ? [{ code: "server-redirects", severity: "warning", message: `${serverRedirects} server-side redirect(s) detected (${Math.round(redirectTime)}ms)` }] : []),
       ...(documentNavigations.length > 0 ? [{ code: "document-navigation", severity: "error", message: `${documentNavigations.length} same-origin document navigation(s) detected, likely a client-side redirect` }] : []),
-      ...indicators.filter(i => i.severity === "warning").map(i => ({ code: i.code, severity: "warning", message: i.type })),
+      ...indicators.filter(i => i.code).map(i => ({ code: i.code, severity: i.severity, message: i.code === "same-origin-navigation" ? `Same-origin navigation from ${i.from}: a link or a client-side redirect` : i.type })),
     ],
   };
 })();
@@ -5163,6 +5164,11 @@ Analyzes how the page loads its CSS: render-blocking stylesheets, their size aga
     }
     const transferSize = perfEntry ? perfEntry.transferSize : 0;
     const decodedSize = perfEntry ? perfEntry.decodedBodySize : 0;
+    // The compressed size, which the entry keeps when the file comes from the cache (transferSize is 0
+    // then). A cross-origin response without Timing-Allow-Origin gives 0 for every size
+    const encodedSize = perfEntry ? perfEntry.encodedBodySize : 0;
+    const sizeUnknown =
+      new URL(href).origin !== location.origin && encodedSize === 0 && decodedSize === 0;
 
     const preloadLink = document.querySelector(
       `link[rel="preload"][as="style"][href="${href}"]`
@@ -5186,6 +5192,8 @@ Analyzes how the page loads its CSS: render-blocking stylesheets, their size aga
       isRenderBlocking,
       transferSize,
       decodedSize,
+      encodedSize,
+      sizeUnknown,
       ruleCount,
       corsBlocked,
       preloaded: preloadLink !== null,
@@ -5215,6 +5223,12 @@ Analyzes how the page loads its CSS: render-blocking stylesheets, their size aga
     (sum, s) => sum + s.decodedSize,
     0
   );
+  // The budget is what one round trip carries, so it is compared with the compressed size
+  const totalRenderBlockingEncoded = renderBlockingCSS.reduce(
+    (sum, s) => sum + s.encodedSize,
+    0
+  );
+  const sizeUnknownCount = externalCSSData.filter((s) => s.sizeUnknown).length;
   const totalExternalTransfer = externalCSSData.reduce(
     (sum, s) => sum + s.transferSize,
     0
@@ -5247,21 +5261,22 @@ Analyzes how the page loads its CSS: render-blocking stylesheets, their size aga
       renderBlockingCSS.map((s) => ({
         File: s.filename,
         Media: s.media,
-        "Transfer Size": formatBytes(s.transferSize),
-        "Decoded Size": formatBytes(s.decodedSize),
+        "Transfer Size": s.sizeUnknown ? "-" : formatBytes(s.transferSize),
+        "Compressed Size": s.sizeUnknown ? "-" : formatBytes(s.encodedSize),
+        "Decoded Size": s.sizeUnknown ? "-" : formatBytes(s.decodedSize),
         Rules: s.corsBlocked ? "CORS blocked" : s.ruleCount,
         Preloaded: s.preloaded ? "✅ Yes" : "❌ No",
       }))
     );
 
     const budgetPct = Math.min(
-      (totalRenderBlockingDecoded / criticalBudget) * 100,
+      (totalRenderBlockingEncoded / criticalBudget) * 100,
       200
     );
     const barWidth = Math.min(Math.round(budgetPct / 10), 20);
     const bar = "█".repeat(barWidth) + "░".repeat(20 - barWidth);
     console.log(
-      `\n   Total render-blocking: ${formatBytes(totalRenderBlockingDecoded)}`
+      `\n   Total render-blocking: ${formatBytes(totalRenderBlockingEncoded)} compressed, ${formatBytes(totalRenderBlockingDecoded)} decoded`
     );
     console.log(`   vs. 14 KB budget:      [${bar}] ${budgetPct.toFixed(0)}%`);
 
@@ -5337,18 +5352,18 @@ Analyzes how the page loads its CSS: render-blocking stylesheets, their size aga
     });
   }
 
-  if (totalRenderBlockingDecoded > criticalBudget) {
+  if (totalRenderBlockingEncoded > criticalBudget) {
     issues.push({
       code: "render-blocking-over-budget",
       severity: "high",
-      message: `Render-blocking CSS (${formatBytes(totalRenderBlockingDecoded)}) exceeds the 14 KB critical budget`,
+      message: `Render-blocking CSS (${formatBytes(totalRenderBlockingEncoded)} compressed) exceeds the 14 KB critical budget`,
       suggestion:
         "Inline critical CSS and defer non-critical stylesheets using the media/onload pattern",
     });
   }
 
   const largeUnpreloaded = renderBlockingCSS.filter(
-    (s) => !s.preloaded && s.transferSize > 10 * 1024
+    (s) => !s.preloaded && s.encodedSize > 10 * 1024
   );
   if (largeUnpreloaded.length > 0) {
     issues.push({
@@ -5356,7 +5371,7 @@ Analyzes how the page loads its CSS: render-blocking stylesheets, their size aga
       severity: "medium",
       message: `${largeUnpreloaded.length} large render-blocking stylesheet(s) without preload`,
       details: largeUnpreloaded.map(
-        (s) => `• ${s.filename} (${formatBytes(s.transferSize)})`
+        (s) => `• ${s.filename} (${formatBytes(s.encodedSize)})`
       ),
       suggestion: 'Add <link rel="preload" as="style" href="..."> to start download earlier',
     });
@@ -5380,6 +5395,15 @@ Analyzes how the page loads its CSS: render-blocking stylesheets, their size aga
       message: `${bodyInlineStyles.length} inline style block(s) found in <body>`,
       suggestion:
         "Move critical styles to <head> to avoid potential render-blocking reflows",
+    });
+  }
+
+  if (sizeUnknownCount > 0) {
+    issues.push({
+      code: "unknown-size",
+      severity: "info",
+      message: `${sizeUnknownCount} stylesheet(s) have an unknown size (missing Timing-Allow-Origin); the sizes are a lower bound`,
+      suggestion: "Send Timing-Allow-Origin with these stylesheets, or read their size in the Network panel",
     });
   }
 
@@ -5425,28 +5449,32 @@ Analyzes how the page loads its CSS: render-blocking stylesheets, their size aga
     script: "Critical-CSS-Detection",
     status: "ok",
     count: externalCSSData.length,
+    corsLimitedAnalysis: sizeUnknownCount > 0,
     details: {
       renderBlockingCount: renderBlockingCSS.length,
       nonBlockingCount: nonBlockingCSS.length,
       inlineCount: inlineStyles.length,
       totalExternalTransferBytes: totalExternalTransfer,
+      renderBlockingEncodedBytes: totalRenderBlockingEncoded,
       renderBlockingDecodedBytes: totalRenderBlockingDecoded,
       inlineBytes: totalInlineBytes,
       criticalBudgetBytes: criticalBudget,
+      sizeUnknownCount,
     },
     items: externalCSSData.map(s => ({
       filename: s.filename,
       media: s.media,
       isRenderBlocking: s.isRenderBlocking,
-      transferBytes: s.transferSize,
-      decodedBytes: s.decodedSize,
+      transferBytes: s.sizeUnknown ? null : s.transferSize,
+      encodedBytes: s.sizeUnknown ? null : s.encodedSize,
+      decodedBytes: s.sizeUnknown ? null : s.decodedSize,
       ruleCount: s.ruleCount,
       preloaded: s.preloaded,
       corsBlocked: s.corsBlocked,
     })),
     issues: issues.map(i => ({
       code: i.code,
-      severity: i.severity === 'high' ? 'error' : 'warning',
+      severity: i.severity === 'high' ? 'error' : i.severity === 'info' ? 'info' : 'warning',
       message: i.message,
     })),
   };
@@ -9443,7 +9471,7 @@ Checks the prefetch hints of the page: how many, how large, of which type, and w
 ## Priority hints audit
 URL: https://webperf-snippets.net/Loading/Priority-Hints-Audit
 
-Audits fetchpriority on scripts, preloads, iframes and images, flags conflicts with preload, and finds an LCP image without fetchpriority=high.
+Audits fetchpriority on scripts, preloads, iframes and images, flags low-priority preloads of critical files, and finds an LCP image without fetchpriority=high.
 
 ```js
 // Priority Hints Audit
@@ -9472,6 +9500,39 @@ Audits fetchpriority on scripts, preloads, iframes and images, flags conflicts w
     );
   }
   // @end-shared isInViewport
+
+  // @shared parseSrcset
+  // The candidates of a srcset or an imagesrcset, { url, descriptor }, split as the browser splits
+  // them: a URL runs to the first whitespace and may hold commas (a CDN path such as f_auto,q_auto),
+  // and a comma ends the descriptors of a candidate unless it is inside parentheses.
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) {
+        url = url.replace(/,+$/, "");
+      } else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++;
+          else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({ url, descriptor });
+    }
+    return candidates;
+  }
+  // @end-shared parseSrcset
 
   // An estimate of the LCP image without the LCP entry: the largest image in the viewport
   function largestImageInViewport() {
@@ -9525,44 +9586,56 @@ Audits fetchpriority on scripts, preloads, iframes and images, flags conflicts w
 
   const issues = [];
 
-  // Issue 1: <link rel="preload"> with fetchpriority="low" (contradictory)
+  const resolveUrl = (url) => {
+    try {
+      return new URL(url, document.baseURI).href;
+    } catch {
+      return "";
+    }
+  };
+  // The files a preload can download: its href, or the candidates of imagesrcset
+  const filesOf = (link) =>
+    [link.getAttribute("href"), ...parseSrcset(link.getAttribute("imagesrcset")).map((c) => c.url)].filter(Boolean).map(resolveUrl);
+
+  // What the first paint, or the LCP, waits for in a file: the LCP image, a stylesheet that applies, or
+  // a script in <head> without async, defer or type="module". A stylesheet that swaps its media when it
+  // loads did not block.
+  function criticalUseOf(files) {
+    const uses = (url) => files.includes(resolveUrl(url));
+    if (lcpCandidate && uses(lcpCandidate.currentSrc || lcpCandidate.src)) return "the LCP image";
+    const stylesheet = Array.from(document.querySelectorAll('link[rel~="stylesheet"][href]')).some(
+      (l) => uses(l.href) && !l.disabled && !/media/.test(l.getAttribute("onload") || "") && window.matchMedia(l.media || "all").matches
+    );
+    if (stylesheet) return "a render-blocking stylesheet";
+    const script = Array.from(document.head.querySelectorAll("script[src]:not([async]):not([defer]):not([type=module])")).some((el) => uses(el.src));
+    return script ? "a script that blocks the parser" : null;
+  }
+
+  // Issue 1: a preload with fetchpriority="low" of a file the page waits for. On any other file it is a
+  // valid pattern, an early discovery that does not compete with the critical resources: it is what
+  // Validate-Preload-Async-Defer-Scripts asks for on the preload of an async or defer script.
+  const conflictingPreloads = new Set();
   preloadsWithPriority
     .filter((link) => link.getAttribute("fetchpriority") === "low")
     .forEach((link) => {
+      const files = filesOf(link);
+      const use = criticalUseOf(files);
+      if (!use) return;
+      conflictingPreloads.add(link);
       issues.push({
         code: "preload-low-priority",
         severity: "error",
         element: link,
-        url: link.href,
+        url: files[0],
         resource: fileNameOf(link),
-        message: 'preload + fetchpriority="low" is contradictory',
+        message: `preload + fetchpriority="low" on ${use}`,
         detail:
-          'preload signals this resource is critical for the current page; fetchpriority="low" contradicts that.',
-        fix: 'Remove fetchpriority="low", or use fetchpriority="high" if the resource is truly critical',
+          'The page waits for this file, and fetchpriority="low" makes it give way to the files that can wait.',
+        fix: 'Remove fetchpriority="low" from the preload',
       });
     });
 
-  // Issue 2: fetchpriority="low" on resources loaded in the first 500ms
-  allElements
-    .filter((el) => el.getAttribute("fetchpriority") === "low")
-    .forEach((el) => {
-      const entry = getEntry(el);
-      if (entry && entry.startTime < 500) {
-        issues.push({
-          code: "low-priority-loaded-early",
-          severity: "warning",
-          element: el,
-          url: el.src || el.href,
-          resource: fileNameOf(el),
-          message: `fetchpriority="low" but loaded at ${entry.startTime.toFixed(0)}ms`,
-          detail:
-            "This resource loaded very early. If it's genuinely non-critical, the browser is deprioritizing it correctly. Otherwise, reconsider the priority.",
-          fix: 'Verify the resource is non-critical, or remove fetchpriority="low"',
-        });
-      }
-    });
-
-  // Issue 3: fetchpriority="high" on resources loaded after 3000ms
+  // Issue 2: fetchpriority="high" on resources loaded after 3000ms
   allElements
     .filter((el) => el.getAttribute("fetchpriority") === "high")
     .forEach((el) => {
@@ -9582,7 +9655,7 @@ Audits fetchpriority on scripts, preloads, iframes and images, flags conflicts w
       }
     });
 
-  // Issue 4: LCP candidate image without fetchpriority="high"
+  // Issue 3: LCP candidate image without fetchpriority="high"
   if (lcpCandidate && lcpCandidate.getAttribute("fetchpriority") !== "high") {
     const fp = lcpCandidate.getAttribute("fetchpriority");
     issues.push({
@@ -9701,7 +9774,7 @@ Audits fetchpriority on scripts, preloads, iframes and images, flags conflicts w
           fetchpriority: fp,
           as: link.getAttribute("as") || "(missing)",
           Status:
-            fp === "low" ? "⚠️ Conflict" : fp === "high" ? "✅ Good" : "ℹ️ Auto",
+            conflictingPreloads.has(link) ? "⚠️ Conflict" : fp === "high" ? "✅ High" : fp === "low" ? "✅ Low" : "ℹ️ Auto",
           "Start (ms)": entry ? entry.startTime.toFixed(0) : "N/A",
           Resource: fileNameOf(link),
         };
@@ -9769,9 +9842,15 @@ Audits fetchpriority on scripts, preloads, iframes and images, flags conflicts w
     "font-family: monospace;"
   );
   console.log("");
-  console.log("%c  ❌ Contradictory — preload + low priority:", "color: #ef4444;");
+  console.log("%c  ✅ Early discovery of an async script, without competing:", "color: #22c55e;");
   console.log(
-    '%c  <link rel="preload" href="font.woff2" as="font" fetchpriority="low">',
+    '%c  <link rel="preload" href="widget.js" as="script" fetchpriority="low">',
+    "font-family: monospace;"
+  );
+  console.log("");
+  console.log("%c  ❌ Contradictory: preload + low priority on the LCP image:", "color: #ef4444;");
+  console.log(
+    '%c  <link rel="preload" href="hero.webp" as="image" fetchpriority="low">',
     "font-family: monospace;"
   );
   console.groupEnd();

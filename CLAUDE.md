@@ -33,6 +33,7 @@ lib/                    remark/rehype plugins: browser support, icons, emoji str
 styles/globals.css      Global styles, including the --dg-* tokens and .wp-support*
 public/demos/           Interactive HTML demos; see public/demos/README.md for the contract
 public/not-found/       The demos of the 404 page (components/NotFound.jsx), with devtools.css and devtools.js shared
+public/holidays/        Greetings at /merry-xmas and /happy-new-year (rewrites in next.config.mjs), on the styles of public/not-found/
 skills/, dist/, .claude/skills/   Generated Agent Skills (do not edit by hand)
 public/llms.txt, public/llms-full.txt   Generated
 public/<page>.md        Markdown version of each page, generated before the build and not committed (lib/page-markdown.mjs)

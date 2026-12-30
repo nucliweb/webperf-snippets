@@ -25,6 +25,39 @@
   }
   // @end-shared isInViewport
 
+  // @shared parseSrcset
+  // The candidates of a srcset or an imagesrcset, { url, descriptor }, split as the browser splits
+  // them: a URL runs to the first whitespace and may hold commas (a CDN path such as f_auto,q_auto),
+  // and a comma ends the descriptors of a candidate unless it is inside parentheses.
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) {
+        url = url.replace(/,+$/, "");
+      } else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++;
+          else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({ url, descriptor });
+    }
+    return candidates;
+  }
+  // @end-shared parseSrcset
+
   // An estimate of the LCP image without the LCP entry: the largest image in the viewport
   function largestImageInViewport() {
     const imgs = Array.from(document.querySelectorAll("img")).filter(isInViewport);
@@ -77,44 +110,56 @@
 
   const issues = [];
 
-  // Issue 1: <link rel="preload"> with fetchpriority="low" (contradictory)
+  const resolveUrl = (url) => {
+    try {
+      return new URL(url, document.baseURI).href;
+    } catch {
+      return "";
+    }
+  };
+  // The files a preload can download: its href, or the candidates of imagesrcset
+  const filesOf = (link) =>
+    [link.getAttribute("href"), ...parseSrcset(link.getAttribute("imagesrcset")).map((c) => c.url)].filter(Boolean).map(resolveUrl);
+
+  // What the first paint, or the LCP, waits for in a file: the LCP image, a stylesheet that applies, or
+  // a script in <head> without async, defer or type="module". A stylesheet that swaps its media when it
+  // loads did not block.
+  function criticalUseOf(files) {
+    const uses = (url) => files.includes(resolveUrl(url));
+    if (lcpCandidate && uses(lcpCandidate.currentSrc || lcpCandidate.src)) return "the LCP image";
+    const stylesheet = Array.from(document.querySelectorAll('link[rel~="stylesheet"][href]')).some(
+      (l) => uses(l.href) && !l.disabled && !/media/.test(l.getAttribute("onload") || "") && window.matchMedia(l.media || "all").matches
+    );
+    if (stylesheet) return "a render-blocking stylesheet";
+    const script = Array.from(document.head.querySelectorAll("script[src]:not([async]):not([defer]):not([type=module])")).some((el) => uses(el.src));
+    return script ? "a script that blocks the parser" : null;
+  }
+
+  // Issue 1: a preload with fetchpriority="low" of a file the page waits for. On any other file it is a
+  // valid pattern, an early discovery that does not compete with the critical resources: it is what
+  // Validate-Preload-Async-Defer-Scripts asks for on the preload of an async or defer script.
+  const conflictingPreloads = new Set();
   preloadsWithPriority
     .filter((link) => link.getAttribute("fetchpriority") === "low")
     .forEach((link) => {
+      const files = filesOf(link);
+      const use = criticalUseOf(files);
+      if (!use) return;
+      conflictingPreloads.add(link);
       issues.push({
         code: "preload-low-priority",
         severity: "error",
         element: link,
-        url: link.href,
+        url: files[0],
         resource: fileNameOf(link),
-        message: 'preload + fetchpriority="low" is contradictory',
+        message: `preload + fetchpriority="low" on ${use}`,
         detail:
-          'preload signals this resource is critical for the current page; fetchpriority="low" contradicts that.',
-        fix: 'Remove fetchpriority="low", or use fetchpriority="high" if the resource is truly critical',
+          'The page waits for this file, and fetchpriority="low" makes it give way to the files that can wait.',
+        fix: 'Remove fetchpriority="low" from the preload',
       });
     });
 
-  // Issue 2: fetchpriority="low" on resources loaded in the first 500ms
-  allElements
-    .filter((el) => el.getAttribute("fetchpriority") === "low")
-    .forEach((el) => {
-      const entry = getEntry(el);
-      if (entry && entry.startTime < 500) {
-        issues.push({
-          code: "low-priority-loaded-early",
-          severity: "warning",
-          element: el,
-          url: el.src || el.href,
-          resource: fileNameOf(el),
-          message: `fetchpriority="low" but loaded at ${entry.startTime.toFixed(0)}ms`,
-          detail:
-            "This resource loaded very early. If it's genuinely non-critical, the browser is deprioritizing it correctly. Otherwise, reconsider the priority.",
-          fix: 'Verify the resource is non-critical, or remove fetchpriority="low"',
-        });
-      }
-    });
-
-  // Issue 3: fetchpriority="high" on resources loaded after 3000ms
+  // Issue 2: fetchpriority="high" on resources loaded after 3000ms
   allElements
     .filter((el) => el.getAttribute("fetchpriority") === "high")
     .forEach((el) => {
@@ -134,7 +179,7 @@
       }
     });
 
-  // Issue 4: LCP candidate image without fetchpriority="high"
+  // Issue 3: LCP candidate image without fetchpriority="high"
   if (lcpCandidate && lcpCandidate.getAttribute("fetchpriority") !== "high") {
     const fp = lcpCandidate.getAttribute("fetchpriority");
     issues.push({
@@ -253,7 +298,7 @@
           fetchpriority: fp,
           as: link.getAttribute("as") || "(missing)",
           Status:
-            fp === "low" ? "⚠️ Conflict" : fp === "high" ? "✅ Good" : "ℹ️ Auto",
+            conflictingPreloads.has(link) ? "⚠️ Conflict" : fp === "high" ? "✅ High" : fp === "low" ? "✅ Low" : "ℹ️ Auto",
           "Start (ms)": entry ? entry.startTime.toFixed(0) : "N/A",
           Resource: fileNameOf(link),
         };
@@ -321,9 +366,15 @@
     "font-family: monospace;"
   );
   console.log("");
-  console.log("%c  ❌ Contradictory — preload + low priority:", "color: #ef4444;");
+  console.log("%c  ✅ Early discovery of an async script, without competing:", "color: #22c55e;");
   console.log(
-    '%c  <link rel="preload" href="font.woff2" as="font" fetchpriority="low">',
+    '%c  <link rel="preload" href="widget.js" as="script" fetchpriority="low">',
+    "font-family: monospace;"
+  );
+  console.log("");
+  console.log("%c  ❌ Contradictory: preload + low priority on the LCP image:", "color: #ef4444;");
+  console.log(
+    '%c  <link rel="preload" href="hero.webp" as="image" fetchpriority="low">',
     "font-family: monospace;"
   );
   console.groupEnd();

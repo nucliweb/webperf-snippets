@@ -1418,10 +1418,11 @@ An issue about one thing among several, one issue per thing, also names it in `t
 | Code | Severity | When |
 |------|----------|------|
 | `no-inline-critical-css` | error | Render-blocking stylesheets and no inline critical CSS |
-| `render-blocking-over-budget` | error | Render-blocking CSS above the 14 KB critical budget |
-| `large-not-preloaded` | warning | Render-blocking stylesheets above 10 KB without preload |
+| `render-blocking-over-budget` | error | Render-blocking CSS above the 14 KB critical budget, compressed |
+| `large-not-preloaded` | warning | Render-blocking stylesheets above 10 KB, compressed, without preload |
 | `inline-over-budget` | error | Inline CSS above the 14 KB critical budget |
 | `styles-in-body` | warning | Inline style blocks in `<body>` |
+| `unknown-size` | info | Stylesheets whose size is hidden by a missing `Timing-Allow-Origin`, so the sizes are a lower bound |
 
 ### Find-Above-The-Fold-Lazy-Loaded-Images
 
@@ -1584,8 +1585,8 @@ Each issue names its resource in `target`, except `header-coverage`. `id` repeat
 |------|----------|------|
 | `server-redirects` | warning | Server-side redirects before the document |
 | `document-navigation` | error | Same-origin document navigations, likely a client-side redirect |
-| `same-origin-navigation` | warning | A same-origin referrer with another path |
-| `fast-minimal-navigation` | warning | A small same-origin page that loads fast, possibly a redirect page |
+| `same-origin-navigation` | info | A same-origin referrer with another path: a client-side redirect, or a click on a link of the same origin |
+| `fast-minimal-navigation` | info | A small page reached from the same origin that loads fast, possibly after a redirect page |
 
 ### Compression-Audit
 
@@ -1617,8 +1618,7 @@ Each issue names its resource in `target`.
 
 | Code | Severity | When |
 |------|----------|------|
-| `preload-low-priority` | error | A preload with `fetchpriority="low"` |
-| `low-priority-loaded-early` | warning | A `fetchpriority="low"` resource that still loaded early |
+| `preload-low-priority` | error | A preload with `fetchpriority="low"` of the LCP image, of a stylesheet that applies or of a script in `<head>` that blocks the parser |
 | `high-priority-loaded-late` | warning | A `fetchpriority="high"` resource that still loaded late |
 | `lcp-no-fetchpriority` | warning | The LCP candidate image without `fetchpriority="high"` |
 

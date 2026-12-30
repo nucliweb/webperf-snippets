@@ -363,6 +363,17 @@ describe("the warnings of a comparison", () => {
     expect(warningsOf(on(full), on(full))).toEqual([]);
   });
 
+  it("say when only one side was loaded with a saved storage state", () => {
+    const withState = page({ conditions: { ...CONDITIONS, storageState: true } });
+    expect(warningsOf(withState, page())).toContain("the baseline was loaded with a saved storage state, and this run without one; a page with a consent or a session can load other files");
+    // CLI 1.21.0 and earlier used a state without recording it, so its absence is not proof
+    expect(warningsOf(page(), withState)).toContain(
+      "the baseline does not record a saved storage state, and this run was loaded with one; a page with a consent or a session can load other files"
+    );
+    expect(warningsOf(withState, withState).join()).not.toMatch(/storage state/);
+    expect(warningsOf(page(), page()).join()).not.toMatch(/storage state/);
+  });
+
   // A CLI that does not record the profile measured in a private one, where Chromium ignores preconnect hints
   it("say when the baseline was measured in another browser profile", () => {
     const full = { build: "chromium", mode: "headless", version: "153.0.8010.12" };

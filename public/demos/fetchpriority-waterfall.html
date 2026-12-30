@@ -282,9 +282,9 @@ const SCENARIOS = [
     id: "conflict", label: "Preload and low",
     preload: true,
     hints: { hero: "low" },
-    story: "The hero image is preloaded, so it is discovered at the start, but <code>fetchpriority=\"low\"</code> contradicts the preload. It begins early and still gets the smallest share, so the early start gains nothing: it finishes at the same time as with no hints.",
+    story: "The hero image is preloaded, so it is discovered at the start, but <code>fetchpriority=\"low\"</code> contradicts the preload of the LCP image. It begins early and still gets the smallest share, so the early start gains nothing: it finishes at the same time as with no hints.",
     findings: [
-      { sev: "error", text: "<strong>preload + fetchpriority=\"low\".</strong> Contradictory signals: remove it or change it to high." },
+      { sev: "error", text: "<strong>preload + fetchpriority=\"low\".</strong> The page waits for the LCP image: remove low or change it to high." },
       { sev: "warning", text: "<strong>LCP candidate without fetchpriority=\"high\".</strong> hero.webp is the LCP element." },
     ],
   },

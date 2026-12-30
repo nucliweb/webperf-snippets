@@ -2,14 +2,17 @@
   "script": "Critical-CSS-Detection",
   "status": "ok",
   "count": 0,
+  "corsLimitedAnalysis": false,
   "details": {
     "renderBlockingCount": 0,
     "nonBlockingCount": 0,
     "inlineCount": 1,
     "totalExternalTransferBytes": 0,
+    "renderBlockingEncodedBytes": 0,
     "renderBlockingDecodedBytes": 0,
     "inlineBytes": 4390,
-    "criticalBudgetBytes": 14336
+    "criticalBudgetBytes": 14336,
+    "sizeUnknownCount": 0
   },
   "items": [],
   "issues": []

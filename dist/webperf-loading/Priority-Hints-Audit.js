@@ -6,6 +6,33 @@
     const rect = el.getBoundingClientRect();
     return rect.top < window.innerHeight && rect.bottom > 0 && rect.left < window.innerWidth && rect.right > 0 && rect.width > 0 && rect.height > 0;
   }
+  function parseSrcset(srcset) {
+    const candidates = [];
+    const text = srcset || "";
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /[\s,]/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const start = i;
+      while (i < text.length && !/\s/.test(text[i])) i++;
+      let url = text.slice(start, i);
+      let descriptor = "";
+      if (url.endsWith(",")) url = url.replace(/,+$/, ""); else {
+        const from = i;
+        let depth = 0;
+        while (i < text.length && (text[i] !== "," || depth > 0)) {
+          if (text[i] === "(") depth++; else if (text[i] === ")") depth = Math.max(0, depth - 1);
+          i++;
+        }
+        descriptor = text.slice(from, i).trim();
+      }
+      if (url) candidates.push({
+        url: url,
+        descriptor: descriptor
+      });
+    }
+    return candidates;
+  }
   function largestImageInViewport() {
     const imgs = Array.from(document.querySelectorAll("img")).filter(isInViewport);
     let candidate = null;
@@ -45,29 +72,37 @@
   const preloadsWithPriority = Array.from(document.querySelectorAll('link[rel="preload"][fetchpriority]'));
   const lcpCandidate = largestImageInViewport();
   const issues = [];
+  const resolveUrl = url => {
+    try {
+      return new URL(url, document.baseURI).href;
+    } catch {
+      return "";
+    }
+  };
+  const filesOf = link => [ link.getAttribute("href"), ...parseSrcset(link.getAttribute("imagesrcset")).map(c => c.url) ].filter(Boolean).map(resolveUrl);
+  function criticalUseOf(files) {
+    const uses = url => files.includes(resolveUrl(url));
+    if (lcpCandidate && uses(lcpCandidate.currentSrc || lcpCandidate.src)) return "the LCP image";
+    const stylesheet = Array.from(document.querySelectorAll('link[rel~="stylesheet"][href]')).some(l => uses(l.href) && !l.disabled && !/media/.test(l.getAttribute("onload") || "") && window.matchMedia(l.media || "all").matches);
+    if (stylesheet) return "a render-blocking stylesheet";
+    const script = Array.from(document.head.querySelectorAll("script[src]:not([async]):not([defer]):not([type=module])")).some(el => uses(el.src));
+    return script ? "a script that blocks the parser" : null;
+  }
+  const conflictingPreloads = new Set;
   preloadsWithPriority.filter(link => link.getAttribute("fetchpriority") === "low").forEach(link => {
+    const files = filesOf(link);
+    const use = criticalUseOf(files);
+    if (!use) return;
+    conflictingPreloads.add(link);
     issues.push({
       code: "preload-low-priority",
       severity: "error",
       element: link,
-      url: link.href,
+      url: files[0],
       resource: fileNameOf(link),
-      message: 'preload + fetchpriority="low" is contradictory',
-      detail: 'preload signals this resource is critical for the current page; fetchpriority="low" contradicts that.',
-      fix: 'Remove fetchpriority="low", or use fetchpriority="high" if the resource is truly critical'
-    });
-  });
-  allElements.filter(el => el.getAttribute("fetchpriority") === "low").forEach(el => {
-    const entry = getEntry(el);
-    if (entry && entry.startTime < 500) issues.push({
-      code: "low-priority-loaded-early",
-      severity: "warning",
-      element: el,
-      url: el.src || el.href,
-      resource: fileNameOf(el),
-      message: `fetchpriority="low" but loaded at ${entry.startTime.toFixed(0)}ms`,
-      detail: "This resource loaded very early. If it's genuinely non-critical, the browser is deprioritizing it correctly. Otherwise, reconsider the priority.",
-      fix: 'Verify the resource is non-critical, or remove fetchpriority="low"'
+      message: `preload + fetchpriority="low" on ${use}`,
+      detail: 'The page waits for this file, and fetchpriority="low" makes it give way to the files that can wait.',
+      fix: 'Remove fetchpriority="low" from the preload'
     });
   });
   allElements.filter(el => el.getAttribute("fetchpriority") === "high").forEach(el => {

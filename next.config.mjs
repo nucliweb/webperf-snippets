@@ -59,6 +59,13 @@ export default withNextra({
 
     return config
   },
+  // Static greetings with a short URL to share, kept from one year to the next
+  async rewrites() {
+    return [
+      { source: "/merry-xmas", destination: "/holidays/merry-xmas.html" },
+      { source: "/happy-new-year", destination: "/holidays/happy-new-year.html" },
+    ];
+  },
   async redirects() {
     return [
       {

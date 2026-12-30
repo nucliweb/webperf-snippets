@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="description" content="A long task with as many milliseconds as the new year. Run it and see what happens to the fireworks.">
+<meta property="og:title" content="Happy new year from WebPerf Snippets">
+<meta property="og:description" content="A long task with as many milliseconds as the new year. Run it and see what happens to the fireworks.">
+<link rel="stylesheet" href="/not-found/devtools.css">
+<link rel="stylesheet" href="/holidays/holidays.css">
+<title>Happy new year · WebPerf Snippets</title>
+<style>
+.stage { background: linear-gradient(#0d1020, #1f1f1f); cursor: crosshair; touch-action: manipulation; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.clock { position: absolute; left: 0; right: 0; top: 18px; text-align: center; pointer-events: none; }
+.clock b { display: block; font: 600 clamp(22px, 4vw, 38px)/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.clock span { color: var(--dim); font-size: 13px; }
+.chart { position: absolute; left: 50%; bottom: 20px; width: min(960px, calc(100% - 24px)); height: 214px; transform: translateX(-50%); pointer-events: none; }
+.chart .ev { height: 20px; pointer-events: auto; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.res { border: 1px solid var(--border-soft); border-radius: 6px; padding: 8px 10px; min-width: 0; }
+.res h3 { margin: 0 0 4px; font-size: 12px; font-weight: 600; }
+.res dl { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 0; font-variant-numeric: tabular-nums; }
+.res dt { color: var(--dim); }
+.res dd { margin: 0; text-align: right; }
+.res canvas { display: block; width: 100%; height: 14px; margin-top: 6px; background: #ffffff0a; }
+</style>
+</head>
+<body>
+<div class="dt">
+<div data-devtools="tabs"></div>
+<div data-devtools="toolbar"></div>
+<div class="dt-body">
+  <div class="track-head"><span class="tri">&#9660;</span>Main <small>webperf-snippets.net/happy-new-year</small></div>
+  <section class="stage" id="stage" aria-label="Flame chart of a long task that spells the new year, under fireworks">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div class="clock"><b id="clock"></b><span id="clockl"></span></div>
+    <div class="chart" id="chart"></div>
+  </section>
+  <div class="drawer">
+    <div id="info" aria-live="polite"></div>
+    <div>
+      <div class="row">
+        <button class="btn" data-run="block">Run it as one task</button>
+        <button class="btn sec" data-run="yield">Run it in pieces</button>
+      </div>
+      <div class="cards">
+        <div class="res" id="r-block"><h3>One task</h3><dl></dl><canvas height="14"></canvas></div>
+        <div class="res" id="r-yield"><h3>A piece per frame, with yield</h3><dl></dl><canvas height="14"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="dt-status">
+  <span class="code200">200</span><span class="path">/happy-new-year</span><a href="/">WebPerf Snippets</a>
+  <span class="grow"></span><span><kbd>1</kbd> one task &middot; <kbd>2</kbd> in pieces &middot; click the sky</span>
+</div>
+</div>
+<script src="/not-found/devtools.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // In December the new year is the next one; from January on, the one that has started
+  const today = new Date();
+  const YEAR = today.getFullYear() + (today.getMonth() === 11 ? 1 : 0);
+  const MIDNIGHT = new Date(YEAR, 0, 1).getTime();
+  document.title = `Happy new ${YEAR} · WebPerf Snippets`;
+  document.querySelector(".tb-select").textContent = `webperf-snippets.net #${YEAR} ▾`;
+
+  // ---- Flame chart: the year, one entry per run of "pixels", each a resolution
+  const DIGITS = {
+    0: "111 1.1 1.1 1.1 1.1 1.1 111", 1: ".1. 11. .1. .1. .1. .1. 111", 2: "111 ..1 ..1 111 1.. 1.. 111",
+    3: "111 ..1 ..1 111 ..1 ..1 111", 4: "1.1 1.1 1.1 111 ..1 ..1 ..1", 5: "111 1.. 1.. 111 ..1 ..1 111",
+    6: "111 1.. 1.. 111 1.1 1.1 111", 7: "111 ..1 ..1 ..1 ..1 ..1 ..1", 8: "111 1.1 1.1 111 1.1 1.1 111",
+    9: "111 1.1 1.1 111 ..1 ..1 111",
+  };
+  const RESOLUTIONS = [
+    ["shipLessJavaScript", "The fastest script is the one you do not send. Everything else on this list is second."],
+    ["measureInTheField", "A lab test is one visit. Your users are the other ones."],
+    ["yieldToMain", "await scheduler.yield() between steps lets the browser paint and answer to input."],
+    ["reserveSpace", "width and height on every image, so nothing moves when it arrives."],
+    ["neverLazyLoadLCP", "loading=\"lazy\" on the largest image delays the metric that measures it."],
+    ["preloadLess", "If everything is preloaded, nothing is."],
+    ["fixTheTTFB", "Every other loading metric starts after the first byte."],
+    ["deleteOldTags", "Someone added that tag three years ago. Nobody knows who. Nobody reads its data."],
+    ["selfHostFonts", "One connection less, and font-display is yours to choose."],
+    ["useAVIF", "And keep a fallback in <picture> where you need one."],
+    ["cacheImmutable", "A file with a hash in its name never changes: cache it for a year. See you next January."],
+    ["respectBfcache", "Remove the unload listener and going back becomes instant."],
+    ["setABudget", "Without a limit, every month adds a little."],
+    ["readTheTrace", "The answer is usually in it. It is just wide."],
+    ["animateTransform", "transform and opacity run on the compositor. top and left need a layout per frame."],
+    ["avoidReflows", "Read all the sizes first, write all the styles after."],
+    ["splitTheBundle", "Per route, not per wish."],
+    ["trustThePercentile", "The 75th, not the average. The average user does not exist."],
+    ["testOnAPhone", "Not on yours. On the one most people have."],
+    ["compressText", "Brotli or Zstandard. It takes one line of configuration."],
+    ["inlineLess", "What is inlined is not cached."],
+    ["debounceInput", "Search when the typing stops, not on every key."],
+    ["shrinkTheDOM", "Style and layout cost more with every element, even with the ones nobody sees."],
+    ["useContentVisibility", "Skip the rendering of what is off screen."],
+    ["askWhy", "Why does this page need this? Ask it five times."],
+    ["speculate", "Speculation rules prerender the next page before the click."],
+    ["fetchInParallel", "Two awaits in a row are a waterfall if the second does not need the first."],
+    ["virtualizeLists", "Nobody reads row 9,000."],
+    ["useAWorker", "The main thread is for the interface. The rest can live elsewhere."],
+    ["removePolyfills", "Check what your browserslist still asks for."],
+    ["facadeTheVideo", "A poster and a button, and the player only on click."],
+    ["alertOnRegressions", "Performance is not fixed once. It is kept."],
+    ["celebrate", "Tell the team when a metric gets better. It is work too."],
+  ];
+  const COLORS = ["#e8c15e", "#e6a970", "#c9d46b", "#86c8a5", "#8fb8e8", "#d49ad4", "#e39191", "#a7d17a"];
+  const TOP = 2; // rows over the year: Task and Evaluate script
+  const INTRO = `<h1>Happy new ${YEAR}!</h1><p>The recording is a long task of ${YEAR} ms, and its flame chart is the year. Run it for real: as one task, the fireworks and the countdown freeze. With a <code>scheduler.yield()</code> after each frame, the same work takes longer and nothing stops.</p><p>Each entry is a resolution. Click one, or the sky for another firework.</p>`;
+
+  let selected = null;
+  function select(el, name, dur, note) {
+    selected?.classList.remove("sel");
+    selected = el;
+    el.classList.add("sel");
+    $("info").innerHTML = "<h2></h2><p></p>";
+    const [h, p] = $("info").children;
+    h.textContent = name;
+    h.insertAdjacentHTML("beforeend", `<span class="dur">${dur} ms</span>`);
+    p.textContent = note;
+  }
+  function entry({ left, width, row, name, note, color, long }) {
+    const dur = Math.round((width / 100) * YEAR);
+    const b = document.createElement("button");
+    b.className = "ev";
+    b.style.cssText = `left:${left}%;width:calc(${width}% - 1px);top:${row * 22 + (row >= TOP ? 14 : 0)}px;background:${color}`;
+    b.innerHTML = `<span class="lbl"></span>` + (long ? `<span class="hatch" style="left:${(50 / YEAR) * 100}%"></span>` : "");
+    b.firstChild.textContent = name;
+    b.setAttribute("aria-label", `${name}, ${dur} ms`);
+    b.addEventListener("click", () => select(b, name, dur, note));
+    b.addEventListener("pointermove", (e) => window.__tip.show(`<span class="t-dur">${dur} ms</span><b>${name}</b>`, e.clientX, e.clientY));
+    b.addEventListener("pointerleave", () => window.__tip.hide());
+    $("chart").appendChild(b);
+  }
+  entry({ left: 0, width: 100, row: 0, name: "Task", color: "#8f9399", long: true, note: `A long task: ${YEAR - 50} ms over the 50 ms limit. A click during it waits until it ends, and that wait is the input delay of INP.` });
+  entry({ left: 0.3, width: 99.4, row: 1, name: "newYear", color: "#f0c24b", note: "Everything below runs without giving the browser a chance to paint. Next year it will have one more millisecond." });
+  const digits = [...String(YEAR)].map((n) => DIGITS[n].split(" "));
+  const unit = 98 / (digits.length * 3 + (digits.length - 1) * 0.6);
+  let n = 0;
+  for (let r = 0; r < 7; r++) {
+    digits.forEach((digit, i) => {
+      for (const run of digit[r].matchAll(/1+/g)) {
+        const [name, note] = RESOLUTIONS[n % RESOLUTIONS.length];
+        entry({ left: 1 + (i * 3.6 + run.index) * unit, width: run[0].length * unit, row: TOP + r, name, note, color: COLORS[n % COLORS.length] });
+        n++;
+      }
+    });
+  }
+
+  // ---- Fireworks and countdown, drawn by the main thread on purpose
+  const sky = $("sky"), ctx = sky.getContext("2d");
+  let W = 0, H = 0, parts = [], rockets = [];
+  function resize() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    W = $("stage").clientWidth; H = $("stage").clientHeight;
+    sky.width = W * dpr; sky.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (still) drawStill();
+  }
+  function burst(x, y) {
+    const hue = Math.random() * 360, count = 60;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2, v = 60 + Math.random() * 110;
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, hue: hue + Math.random() * 40 });
+    }
+    if (parts.length > 1500) parts.splice(0, parts.length - 1500);
+  }
+  const launch = (x = W * (0.1 + Math.random() * 0.8), y = H * (0.12 + Math.random() * 0.35)) => rockets.push({ x, y: H, to: y });
+  function drawSky(dt) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#ffe9a8";
+    rockets = rockets.filter((r) => {
+      r.y -= H * 1.4 * dt;
+      if (r.y <= r.to) { burst(r.x, r.to); return false; }
+      ctx.fillRect(r.x - 1, r.y, 2, 12);
+      return true;
+    });
+    parts = parts.filter((p) => (p.life -= dt / 1.6) > 0);
+    for (const p of parts) {
+      p.vx *= 1 - dt; p.vy = p.vy * (1 - dt) + 50 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.fillStyle = `hsl(${p.hue} 95% 65% / ${p.life})`;
+      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+    }
+  }
+  // One picture instead of an animation
+  function drawStill() {
+    parts = []; rockets = [];
+    for (const [x, y] of [[0.15, 0.3], [0.5, 0.42], [0.85, 0.28]]) burst(W * x, H * y);
+    for (let i = 0; i < 20; i++) drawSky(0.03);
+  }
+  function drawClock() {
+    const left = MIDNIGHT - Date.now();
+    const pad = (v, l = 2) => String(Math.floor(v)).padStart(l, "0");
+    const text = left <= 0 ? `Happy new ${YEAR}!`
+      : `${Math.floor(left / 864e5)}d ${pad((left / 36e5) % 24)}:${pad((left / 6e4) % 60)}:${pad((left / 1e3) % 60)}${still ? "" : "." + pad((left % 1e3) / 100, 1)}`;
+    if ($("clock").textContent !== text) $("clock").textContent = text;
+    const label = left <= 0 ? "May all your tasks be short" : `until ${YEAR}`;
+    if ($("clockl").textContent !== label) $("clockl").textContent = label;
+  }
+
+  let run = null, last = performance.now(), nextLaunch = 0;
+  function frame(now) {
+    if (run) run.frames.push(performance.now());
+    if (!still) {
+      if (now > nextLaunch) { launch(); nextLaunch = now + (run ? 250 : 900); }
+      // Capped, so after a freeze the fireworks go on from where they stopped
+      drawSky(Math.min(0.05, Math.max(0, now - last) / 1000));
+    }
+    last = now;
+    drawClock();
+    requestAnimationFrame(frame);
+  }
+  new ResizeObserver(resize).observe($("stage"));
+  resize();
+  requestAnimationFrame(frame);
+
+  // The delay of the clicks made during a run is what the task made them wait
+  addEventListener("pointerdown", (e) => { if (run) run.delay = Math.max(run.delay ?? 0, performance.now() - e.timeStamp); }, true);
+  $("stage").addEventListener("pointerdown", (e) => {
+    if (still || e.target.closest(".ev")) return;
+    const r = sky.getBoundingClientRect();
+    launch(e.clientX - r.left, e.clientY - r.top);
+  });
+
+  // ---- The same work, as one task or in pieces
+  const work = (ms) => { const end = performance.now() + ms; while (performance.now() < end); };
+  const yieldToMain = () => (window.scheduler?.yield ? scheduler.yield() : new Promise((r) => setTimeout(r)));
+  // yield() alone lets input in, but its continuation goes before the next frame, which can wait
+  // 100 ms. After requestAnimationFrame, the continuation runs once that frame is painted.
+  const yieldToFrame = () => new Promise((r) => requestAnimationFrame(r)).then(yieldToMain);
+  const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+  const CHUNK = 10;
+
+  async function start(mode) {
+    if (run) return;
+    const buttons = document.querySelectorAll("[data-run]");
+    buttons.forEach((b) => { b.disabled = true; });
+    await nextPaint();
+    run = { frames: [], delay: null, longest: 0 };
+    const t0 = performance.now();
+    for (let left = YEAR; left > 0;) {
+      const piece = mode === "block" ? left : Math.min(CHUNK, left);
+      const s = performance.now();
+      work(piece);
+      run.longest = Math.max(run.longest, performance.now() - s);
+      left -= piece;
+      if (left > 0) await yieldToFrame();
+    }
+    const t1 = performance.now();
+    await nextPaint();
+    await nextPaint(); // the clicks that waited are handled by now
+    const done = run;
+    run = null;
+    report(mode, done, t0, t1);
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+
+  function report(mode, { frames, delay, longest }, t0, t1) {
+    const inside = frames.filter((t) => t > t0 && t < t1);
+    const points = [t0, ...inside, t1];
+    const freeze = Math.max(...points.slice(1).map((t, i) => t - points[i]));
+    const row = (k, v, bad) => `<dt>${k}</dt><dd class="${bad == null ? "" : bad ? "poor" : "good"}">${v}</dd>`;
+    const ms = (v) => Math.round(v) + " ms";
+    const box = $(`r-${mode}`);
+    box.querySelector("dl").innerHTML = row("Work", ms(YEAR)) + row("Total time", ms(t1 - t0)) + row("Longest piece", ms(longest), longest > 50)
+      + row("Frames", inside.length, inside.length === 0) + row("Longest freeze", ms(freeze), freeze > 100)
+      + row("Input delay", delay == null ? "click during it" : ms(delay), delay == null ? null : delay > 100);
+    // A line per frame: the gaps are what you saw frozen
+    const c = box.querySelector("canvas"), g = c.getContext("2d");
+    c.width = c.clientWidth;
+    g.fillStyle = "#0cce6b";
+    for (const t of inside) g.fillRect(((t - t0) / (t1 - t0)) * c.width, 0, 1, c.height);
+  }
+  for (const mode of ["block", "yield"]) $(`r-${mode}`).querySelector("dl").innerHTML = "<dt>Not run yet</dt>";
+
+  document.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", () => start(b.dataset.run)));
+  addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (e.key === "1") start("block");
+    else if (e.key === "2") start("yield");
+    else if (e.key === "Escape") { selected?.classList.remove("sel"); selected = null; $("info").innerHTML = INTRO; }
+  });
+  $("info").innerHTML = INTRO;
+})();
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 > Tested JavaScript snippets that measure and debug web performance. Your AI agent runs them for you, or you run them yourself in DevTools.
 > Source: https://webperf-snippets.net
-> Version: 2.9.0
+> Version: 2.10.0
 > Each link points to the Markdown version of a page; the HTML page is at the same URL without .md.
 
 ---
@@ -108,7 +108,7 @@
   Checks the prefetch hints of the page: how many, how large, of which type, and whether they compete with what the current page needs.
 
 - [Priority hints audit](https://webperf-snippets.net/Loading/Priority-Hints-Audit.md)
-  Audits fetchpriority on scripts, preloads, iframes and images, flags conflicts with preload, and finds an LCP image without fetchpriority=high.
+  Audits fetchpriority on scripts, preloads, iframes and images, flags low-priority preloads of critical files, and finds an LCP image without fetchpriority=high.
 
 - [Resource hints validation](https://webperf-snippets.net/Loading/Resource-Hints-Validation.md)
   Checks whether the page uses each preload, preconnect and dns-prefetch it declares, and finds the hints that waste connections and bandwidth.
