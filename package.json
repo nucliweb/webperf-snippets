@@ -68,7 +68,7 @@
   },
   "devDependencies": {
     "eslint": "^10.17.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "pagefind": "^1.6.0",
     "terser": "^5.51.4",
     "vitest": "^5.1.2"
