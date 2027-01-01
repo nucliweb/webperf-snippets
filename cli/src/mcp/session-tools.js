@@ -55,10 +55,12 @@ export function registerSessionTools(server, { sessions, runs, inTurn, withSessi
 
       return inTurn(ctx, undefined, async () => {
         const limit = AbortSignal.timeout(callLimitMs);
+        const signal = AbortSignal.any([ctx.mcpReq.signal, limit]);
         let session;
         try {
-          session = await sessions.create({ viewport: VIEWPORT_PRESETS[viewport], signal: AbortSignal.any([ctx.mcpReq.signal, limit]) });
+          session = await sessions.create({ viewport: VIEWPORT_PRESETS[viewport], signal });
         } catch (err) {
+          if (limit.aborted) return toolError(`Opening the page failed: ${stoppedAnswering(callLimitMs)}`);
           if (isMissingBrowser(err)) return toolError(missingBrowserMessage(err));
           throw err;
         }
@@ -67,7 +69,11 @@ export function registerSessionTools(server, { sessions, runs, inTurn, withSessi
           const navMs = await loadPage(session.context, session.page, { url, waitMs, navTimeout: NAV_TIMEOUT_MS, cpu, network });
           session.tracking = await evaluateItems(session.page, items);
           // evaluateItems keeps a failed evaluation as a result, and closing the page fails every one
-          if (limit.aborted) return toolError(`Opening the page failed: ${stoppedAnswering(callLimitMs)}`);
+          if (signal.aborted) {
+            await sessions.close(session.id);
+            if (limit.aborted) return toolError(`Opening the page failed: ${stoppedAnswering(callLimitMs)}`);
+            return toolError("Opening the page failed: the caller cancelled");
+          }
           session.stopListening();
           const tracking = session.tracking.map(({ id, status }) => ({ snippet: id, status }));
           const throttling = throttlingOf({ cpu, network });
