@@ -1,0 +1,160 @@
+---
+description: "How I run a web performance review: eight principles and seven phases, from the scope to the check that keeps the fix in place, with the tools of each one."
+type: guide
+---
+
+import { Callout } from '../../components/Callout'
+
+# Web Performance Review
+
+This is how I run a web performance review: what I look at, in which order and with which tools. It is written for people. An agent can do part of the work, and [one section](#a-review-with-an-agent) says which part.
+
+The snippets of this site are the tool I use most, but a review does not start with them. It starts with a conversation, continues with the data of real visits, and only then opens DevTools.
+
+## Principles
+
+1. **A number without its scenario is just a number.** The same page loads other scripts before and after the consent is accepted. I want to know which of the two I am looking at before I say if the value is good.
+2. **I work on the P75 until it is green, and then I move to the P90.** The P75 says how Google sees us. The P90 says where the work is for the product.
+3. **Field data says what is wrong; the lab says why.** CrUX gives the metric that fails. The trace and the snippets give the cause.
+4. **A measurement does not improvise.** Same script, same conditions, every time. When any of them changes, I am comparing two different things.
+5. **Understand the cause before patching the symptom.** A patch works until someone adds the next link, image or script the same way.
+6. **An optimization without a measurement is a hypothesis.** It may be a good one, but I do not report it as a result.
+7. **The best request is the one we do not make,** and the best bytes are the ones we do not send. I ask if we need the file before I ask how to load it faster.
+8. **Every site is different.** A rule gives the default, and the product decides when it does not apply.
+
+## The seven phases
+
+| Phase | Question | Tools |
+|-------|----------|-------|
+| [1. Scope the review](#1-scope-the-review) | What do we review, and in which scenario? | A conversation, and the data the team already has |
+| [2. Read the field data](#2-read-the-field-data) | What do real visits get, and which metric fails? | CrUX, the RUM of the site |
+| [3. Reproduce it in the lab](#3-reproduce-it-in-the-lab) | Can I see the problem under similar conditions? | DevTools, the [CLI](/CLI), the [extension](/extension) |
+| [4. Follow the failing metric](#4-follow-the-failing-metric) | Why is this metric slow? | DevTools Performance panel, the snippets |
+| [5. Sweep the page](#5-sweep-the-page) | What else is wrong? | DevTools Network panel, the `audit` workflow |
+| [6. Prioritize and report](#6-prioritize-and-report) | What do we fix first? | The report |
+| [7. Verify and guard](#7-verify-and-guard) | Did it work, and will it last? | `--baseline`, the RUM of the site, CrUX |
+
+### 1. Scope the review
+
+Before I measure anything I agree on four points with the team that owns the site:
+
+- **The pages.** One URL of each template that matters to the business, not only the home page.
+- **The scenario of the visit.** First or repeat visit, with or without the consent accepted, logged in or not, on which device and network.
+- **The goal.** Passing Core Web Vitals, a faster checkout and a lower bounce rate are different reviews.
+- **The data that already exists.** Their RUM, Search Console, previous reports.
+
+The scenario is the point that is easiest to miss. I have seen a team conclude that a new third-party library had no impact on performance. Their monitoring always measured a first visit, where nobody had accepted the consent, so the library never loaded.
+
+### 2. Read the field data
+
+I look at CrUX first, with [CrUX Vis](https://developer.chrome.com/docs/crux/vis) and [Treo](https://treo.sh/sitespeed), to see which metric fails, on which device and since when. The Performance panel of DevTools shows it too, next to the metrics of my own visit.
+
+What I keep in mind when I read it:
+
+- **Each point covers 28 days.** CrUX is not the place to see if yesterday's deploy worked.
+- **A page can have no data of its own.** Then I have the origin, which mixes every template.
+- **The RUM of the site answers what CrUX cannot:** which element is the LCP, which target gives the INP, which shift causes the CLS.
+
+The CLI adds the field data to its report with `CRUX_API_KEY`, and its weekly trend with `--crux-history`. See the [examples of the CLI](/CLI#examples).
+
+### 3. Reproduce it in the lab
+
+I set up the lab to look like the visits of the site:
+
+- A browser profile without extensions, since they change the metrics.
+- The device, CPU and network settings of DevTools, close to the ones of the field data.
+- The deployed site, not only `localhost`. Redirects, headers and cache problems often exist only in production.
+- The consent state agreed in the first phase. I look at the screenshot of any report to see if the consent dialog is there.
+
+Then I check that the problem is visible. [LCP](/CoreWebVitals/LCP), [CLS](/CoreWebVitals/CLS) and [INP](/CoreWebVitals/INP) give the three values, and INP needs a real interaction: the menu, the filters, the search. To repeat the measurement under the same conditions I use the CLI:
+
+```bash
+npx webperf-snippets https://example.com/product --runs 5 --cpu 4 --network slow-4g
+```
+
+If the lab does not show the problem, I do not start fixing. I go back to the scenario, because something in it is different from the real visits.
+
+### 4. Follow the failing metric
+
+Now I look for the cause, one metric at a time:
+
+- **LCP:** I split it into its [subparts](/CoreWebVitals/LCP-Subparts). A slow server, a late discovery, a heavy file and a blocked render have different fixes.
+- **CLS:** I separate the [shifts of the load from the ones of the interactions](/Interaction/Layout-Shift-Loading-and-Interaction).
+- **INP:** I look at which [phase](/Interaction/Input-Latency-Breakdown) takes the time, and then at which [script](/Interaction/Long-Animation-Frames-Script-Attribution) runs in that frame.
+
+[Which snippet should I use?](/which-snippet) has the full path from each symptom to its cause.
+
+The diagnosis decides the fix. Moving work to a Web Worker does nothing for a layout thrashing problem.
+
+### 5. Sweep the page
+
+The failing metric does not show everything. In this phase I go through the page looking for what is wrong, even if no metric complains about it yet.
+
+In the Network panel I sort by size, filter with `larger-than:200k`, and look at the status, initiator and response headers. A 301 on every internal navigation or an image without `Cache-Control` shows up here.
+
+The `audit` workflow does the systematic part: more than 20 snippets on one page load, with errors, warnings and notes.
+
+```bash
+npx webperf-snippets https://example.com/product --workflow audit
+```
+
+An issue in the audit is a place to look, not a verdict. I check each one on the page before it goes to the report.
+
+### 6. Prioritize and report
+
+I order the findings by impact and effort. The first ones in the list are the cheap ones that change a metric that fails.
+
+Each finding has the same fields, so whoever reads the report can check it without asking me:
+
+| Field | What goes in it |
+|-------|-----------------|
+| Evidence | The measurement and its scenario: page, device, consent state, number of runs |
+| Mechanism | Why the browser behaves this way |
+| Fix | The change, with the code before and after when it helps |
+| Expected effect | The metric it moves, and how we will verify it |
+
+An example:
+
+> **Evidence:** on the product page, mobile, consent accepted, the median LCP of 5 runs is 3.9 s, and 1.4 s of it is resource load delay.
+>
+> **Mechanism:** the LCP image has `loading="lazy"`, so the browser waits for the layout before it requests it.
+>
+> **Fix:** remove `loading="lazy"` from that image and add `fetchpriority="high"`.
+>
+> **Expected effect:** a shorter LCP, by most of the load delay. We will compare 5 runs before and after.
+
+### 7. Verify and guard
+
+I measure again with the same script and the same conditions, and compare both:
+
+```bash
+npx webperf-snippets https://example.com/product --runs 5 --json > before.json
+# after the deploy
+npx webperf-snippets https://example.com/product --runs 5 --baseline before.json
+```
+
+The lab answers in minutes. The RUM of the site confirms it in hours, and CrUX in about three weeks, when most of its 28 days are after the deploy.
+
+A review describes a page at one moment. To keep the fix in place, the same measurement runs on each pull request, with a [baseline](/CLI#compare-with-a-baseline) and `--fail-on-regression`.
+
+## A review with an agent
+
+An agent takes the repetitive work, not the judgment.
+
+**What I delegate:** running the same snippets on several URLs, crossing the results, finding in the code where a problem comes from, comparing two HAR files and writing the first version of the report.
+
+**What stays with me:** the scope and the scenario, what matters in that product, the priority, and which fix we choose. In one review the agent recommended removing the preloads of the consent scripts, since they compete with the critical resources. That is a good default, but on many first visits the consent dialog is the LCP, and there we may want those scripts early. The agent cannot decide that.
+
+The agent runs the snippets as they are and reads the object they return. It does not write its own measurement, because a measurement that depends on how the model reads the code that day is an estimate. [What agents get wrong](/agent-mistakes) lists what to check in its work.
+
+<Callout type="info">
+**Related:** the [CLI](/CLI), the [MCP server](/MCP) and the [agent skills](/#agent-skills) are the three ways to give an agent these snippets.
+</Callout>
+
+## Further reading
+
+- [Interpret your metrics correctly](https://joanleon.dev/en/interpret-your-metrics-correctly/) | joanleon.dev
+- [P75 is for Google, P90 is for the product](https://calendar.perfplanet.com/2026/p75-is-for-google-p90-is-for-the-product/) | Performance Calendar 2026
+- [The CrUX 28-day rolling window](https://joanleon.dev/en/crux-28-day-window/) | joanleon.dev
+- [AI in web performance audits: deterministic measurement and actionable reports](https://joanleon.dev/en/ai-web-performance-audits-scripts-reports/) | joanleon.dev
+- [Which snippet should I use?](/which-snippet) | From the symptom to the snippet

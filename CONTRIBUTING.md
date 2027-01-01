@@ -188,7 +188,7 @@ These rules apply to every page under `content/`. Review a new or changed page a
 ### Page types
 
 - A snippet page documents one or more snippets and follows the template of [step 3](#3-create-the-mdx-documentation-page).
-- A guide page (`CLI.mdx`, `extension.mdx`, `which-snippet.mdx`) has free structure and `type: guide` in its frontmatter; a tool page such as `visualizer.mdx` has `type: tool`. `npm run check:consistency` fails when a page imports no snippet and has neither type. The heading, link and tone rules below apply to them too.
+- A guide page (`CLI.mdx`, `extension.mdx`, `which-snippet.mdx`, the pages of `review/`) has free structure and `type: guide` in its frontmatter; a tool page such as `visualizer.mdx` has `type: tool`. `npm run check:consistency` fails when a page imports no snippet and has neither type. The heading, link and tone rules below apply to them too.
 
 ### Structure of a snippet page
 
@@ -241,7 +241,7 @@ Emojis in an MDX page are fine: the site replaces them with icons when the page 
 
 ### Tone
 
-Pages are reference material, not a tutorial:
+Pages are reference material, not a tutorial. The exception is the Web Performance Review (`content/review/`), which describes how one person reviews a page and is written in first person:
 
 - No first person and no conversational asides ("Now let's see…", "As you can see…").
 - State what the snippet returns and what it means, without adjectives such as "powerful" or "comprehensive".
