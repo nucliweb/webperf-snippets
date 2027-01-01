@@ -8,6 +8,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 
 ## [Unreleased]
 
+## [1.22.1] — 2027-01-01
+
+The MCP server closes what a cancelled, failed or timed out `open_page` leaves behind, and a Chromium that stops answering no longer holds up the calls that wait for their turn.
+
 ### Fixed
 - `open_page` of the MCP server ends when the client cancels it or its time limit comes while Chromium starts or opens the page. It waited for Chromium, which held up the calls behind it, and a cancelled page could keep one of the 3 places until it had been 10 minutes without use. A page that fails to open no longer leaves its browser context open, and a client that leaves while Chromium fails to start no longer causes an unhandled rejection.
 
@@ -469,7 +473,10 @@ A budget never passes unchecked, which changes the exit code of a run whose budg
 
 ---
 
-[Unreleased]: https://github.com/nucliweb/webperf-snippets/compare/cli-v1.20.0...HEAD
+[Unreleased]: https://github.com/nucliweb/webperf-snippets/compare/cli-v1.22.1...HEAD
+[1.22.1]: https://github.com/nucliweb/webperf-snippets/compare/cli-v1.22.0...cli-v1.22.1
+[1.22.0]: https://github.com/nucliweb/webperf-snippets/compare/cli-v1.21.0...cli-v1.22.0
+[1.21.0]: https://github.com/nucliweb/webperf-snippets/compare/cli-v1.20.0...cli-v1.21.0
 [1.20.0]: https://github.com/nucliweb/webperf-snippets/compare/cli-v1.19.0...cli-v1.20.0
 [1.19.0]: https://github.com/nucliweb/webperf-snippets/compare/cli-v1.18.0...cli-v1.19.0
 [1.18.0]: https://github.com/nucliweb/webperf-snippets/compare/cli-v1.17.0...cli-v1.18.0
