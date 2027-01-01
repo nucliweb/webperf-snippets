@@ -5,7 +5,7 @@ The repository publishes three parts, each with its own version and its own tag:
 | Part | Version in | Tag | Workflow | Published to |
 | --- | --- | --- | --- | --- |
 | Collection and skills | `package.json` | `v*` | `release.yml` | GitHub release (Latest), with the zips of the skills |
-| CLI and its MCP server | `cli/package.json` and `cli/server.json` | `cli-v*` | `publish-cli.yml` | npm and the MCP Registry |
+| CLI and its MCP server | `cli/package.json` and `cli/server.json` | `cli-v*` | `publish-cli.yml` | npm and the MCP Registry, and a GitHub release by hand |
 | DevTools extension | `extension/manifest.json` | `extension-v*` | `release-extension.yml` | GitHub prerelease with the zip, and the Chrome Web Store by hand |
 
 A release publishes only the parts that changed. The CLI and the extension ship the snippets, so a change to a snippet releases all three; a change to the CLI alone releases only the CLI, and a change to the extension alone only the extension. Fixes bump the patch version and new features the minor one.
@@ -75,10 +75,17 @@ The extension reaches the Chrome Web Store by hand. Once its release is publishe
 
 The CLI is published with npm trusted publishing: npm exchanges the OIDC token of the workflow for a short-lived one and adds the provenance of the package, so no npm token is stored in the repository. The MCP Registry takes the same OIDC token (`mcp-publisher login github-oidc`), and the workflow retries the publish for a few minutes, until npm lists the new version, since the registry checks the `mcpName` of the package on npm.
 
+The CLI has a GitHub release too, with notes that credit who made each change: one line per change with its pull request, its commit and its author, then a thanks to everyone who contributed, reviewed or reported, and the link to the full changelog. Create it once npm has the version, with `--latest=false`, since Latest is the release of the collection:
+
+```bash
+gh release create cli-v<version> --verify-tag --latest=false --title "CLI <version>" --notes-file notes.md
+```
+
 ## 6. Check what was published
 
 ```bash
 gh release list --limit 3                                   # v<version> Latest, extension-v<version> prerelease
+gh release view cli-v<version>                              # the notes of the CLI, not Latest
 gh release view extension-v<version> --json assets          # webperf-snippets-extension-<version>.zip
 npm view webperf-snippets dist-tags                         # latest: the CLI version
 npx -y webperf-snippets@<version> --version
