@@ -8,6 +8,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 
 ## [Unreleased]
 
+### Fixed
+- The MCP server launches Chromium again when it crashes or stops answering. Every later `open_page` failed until the server restarted, and a Chromium that froze with a page open could hold up the calls behind it for ever, since closing the page never ended. The pages open in the lost Chromium are closed, and a call to one of them says why.
+
 ## [1.22.1] — 2027-01-01
 
 The MCP server closes what a cancelled, failed or timed out `open_page` leaves behind, and a Chromium that stops answering no longer holds up the calls that wait for their turn.

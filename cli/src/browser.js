@@ -75,6 +75,29 @@ export async function launchChromium(options, { launch = (o) => chromium().launc
   }
 }
 
+// How to end a Chromium that stopped answering: browser.close() asks it to close and waits for the
+// answer, and Playwright gives no process for a launch. So its process id is read while it answers, over
+// CDP, and the kill makes every call that still waits for it fail. Without the id, or once Chromium is
+// gone (another process can have its id by then), it does nothing.
+export function chromiumKiller(browser, { kill = (pid) => process.kill(pid, "SIGKILL") } = {}) {
+  let pid;
+  const readPid = async () => {
+    const session = await browser.newBrowserCDPSession();
+    const { processInfo } = await session.send("SystemInfo.getProcessInfo");
+    pid = processInfo.find(({ type }) => type === "browser")?.id;
+    await session.detach();
+  };
+  readPid().catch(() => {});
+  return () => {
+    if (!pid || !browser.isConnected()) return;
+    try {
+      kill(pid);
+    } catch {
+      // it ended in the meantime
+    }
+  };
+}
+
 // A measurement in a persistent profile of its own. Chromium ignores <link rel="preconnect"> in a
 // private profile, which is what browser.newContext() opens, so a page measured there loads as if it
 // had no preconnects. Each launch gets a new, empty profile directory, removed when it closes, so no

@@ -58,9 +58,9 @@ function registerRuns(server, runs) {
 
 // The MCP server of the CLI: the same snippets and runner, offered as tools an agent calls by name.
 // serveStdio creates one instance per connection, so the pages it keeps open belong to that client.
-export function createServer({ launchBrowser = () => launchChromium(), maxPages, idleMs, env = process.env, machine = machineOf, callLimitMs = CALL_LIMIT_MS, reportEveryMs } = {}) {
+export function createServer({ launchBrowser = () => launchChromium(), maxPages, idleMs, answerMs, env = process.env, machine = machineOf, callLimitMs = CALL_LIMIT_MS, reportEveryMs } = {}) {
   const server = new McpServer({ name: "webperf-snippets", version: cliVersion }, { instructions: INSTRUCTIONS });
-  const sessions = createSessions({ launchBrowser, maxPages, idleMs });
+  const sessions = createSessions({ launchBrowser, maxPages, idleMs, answerMs });
   const runs = createRuns();
   // An agent sends several calls in one turn and the client runs them at once. The calls that make a page
   // work take turns (run_snippet, run_workflow, open_page, interact): a load or a click competes for the
