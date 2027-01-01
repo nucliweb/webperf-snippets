@@ -8,6 +8,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The CL
 
 ## [Unreleased]
 
+### Fixed
+- `open_page` of the MCP server ends when the client cancels it or its time limit comes while Chromium starts or opens the page. It waited for Chromium, which held up the calls behind it, and a cancelled page could keep one of the 3 places until it had been 10 minutes without use. A page that fails to open no longer leaves its browser context open, and a client that leaves while Chromium fails to start no longer causes an unhandled rejection.
+
 ## [1.22.0] — 2026-12-27
 
 It ships the snippets of the collection 2.10.0, whose image checks explain why the browser downloaded each file, and it records whether a page was measured with a saved storage state. The `audit` workflow detects redirects within the origin and no longer fails pages for low-priority preloads and compressed CSS that are fine.

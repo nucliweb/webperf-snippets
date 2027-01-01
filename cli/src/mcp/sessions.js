@@ -4,6 +4,19 @@ import { randomUUID } from "node:crypto";
 export class SessionError extends Error {}
 
 const duration = (ms) => (ms >= 60000 ? `${ms / 60000} minutes` : `${ms / 1000} seconds`);
+const cancelled = () => new Error("The caller cancelled opening the page");
+
+// The answer of a step of Chromium, or a failure as soon as the signal aborts: Chromium can stop
+// answering, and the call that waits for it holds up the queue
+function untilAborted(step, signal) {
+  if (!signal) return step;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(cancelled());
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+    step.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
 
 // The pages an MCP connection keeps open between calls. They share one Chromium, launched with the
 // first page, and each page has its own browser context, so pages share no cookies or storage. A page
@@ -26,31 +39,55 @@ export function createSessions({ launchBrowser, maxPages = 3, idleMs = 10 * 60 *
     session.timer.unref?.();
   }
 
-  // Opens a context and a page. An aborted signal (the client cancelled the call) closes the context,
-  // which makes any navigation in progress fail.
+  // Opens a context and a page. An aborted signal (the client cancelled the call, or its limit came)
+  // ends the wait for Chromium and closes the context, which makes any navigation in progress fail.
   async function create({ viewport, signal }) {
+    if (signal?.aborted) throw cancelled();
     if (open.size + opening >= maxPages) {
       throw new SessionError(`${maxPages} pages are open already (${ids()}). Close one with close_page first.`);
     }
     opening++;
     try {
       // A launch that fails (Chromium not installed yet) is not kept: the next page launches again
-      browser ??= launchBrowser().catch((err) => {
-        browser = null;
+      if (!browser) {
+        const pending = launchBrowser().catch((err) => {
+          if (browser === pending) browser = null;
+          throw err;
+        });
+        browser = pending;
+      }
+      const launched = browser;
+      const resolvedBrowser = await untilAborted(launched, signal);
+      if (signal?.aborted) throw cancelled();
+      if (browser !== launched) throw new SessionError("The session was closed while the browser was starting.");
+      const arriving = resolvedBrowser.newContext({ viewport });
+      const context = await untilAborted(arriving, signal).catch((err) => {
+        // After an abort the context can still arrive, and nobody else would close it
+        arriving.then((late) => late.close()).catch(() => {});
         throw err;
       });
-      const context = await (await browser).newContext({ viewport });
-      const page = await context.newPage();
-      const session = { id: randomUUID(), context, page, pageErrors: [], tracking: [], hadInput: false };
-      page.on("pageerror", (err) => session.pageErrors.push(err.message));
-      // Actions on a page that is still open answer within seconds, not the 30 s of Playwright
-      page.setDefaultTimeout(5000);
-      const cancel = () => close(session.id);
-      signal?.addEventListener("abort", cancel, { once: true });
-      session.stopListening = () => signal?.removeEventListener("abort", cancel);
-      open.set(session.id, session);
-      touch(session);
-      return session;
+      try {
+        if (signal?.aborted) throw cancelled();
+        if (browser !== launched) throw new SessionError("The session was closed while the page was opening.");
+        const page = await untilAborted(context.newPage(), signal);
+        if (signal?.aborted) throw cancelled();
+        if (browser !== launched) throw new SessionError("The session was closed while the page was opening.");
+        const session = { id: randomUUID(), context, page, pageErrors: [], tracking: [], hadInput: false };
+        page.on("pageerror", (err) => session.pageErrors.push(err.message));
+        // Actions on a page that is still open answer within seconds, not the 30 s of Playwright
+        page.setDefaultTimeout(5000);
+        const cancel = () => close(session.id);
+        signal?.addEventListener("abort", cancel, { once: true });
+        session.stopListening = () => signal?.removeEventListener("abort", cancel);
+        open.set(session.id, session);
+        touch(session);
+        return session;
+      } catch (err) {
+        const closing = context.close().catch(() => {});
+        // A Chromium that stopped answering may not answer the close either
+        if (!signal?.aborted) await closing;
+        throw err;
+      }
     } finally {
       opening--;
     }
@@ -83,7 +120,8 @@ export function createSessions({ launchBrowser, maxPages = 3, idleMs = 10 * 60 *
     if (browser) {
       const launched = browser;
       browser = null;
-      await (await launched).close().catch(() => {});
+      const resolved = await launched.catch(() => null);
+      await resolved?.close().catch(() => {});
     }
   }
 
