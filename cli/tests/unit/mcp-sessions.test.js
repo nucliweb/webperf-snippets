@@ -218,6 +218,123 @@ describe("createSessions", () => {
   });
 });
 
+// A browser as Playwright gives it: crash() is a crash, and a step replaced with `never` a freeze
+const never = () => new Promise(() => {});
+function fakeBrowser(overrides = {}) {
+  const listeners = [];
+  const browser = {
+    contexts: [],
+    on: (event, listener) => event === "disconnected" && listeners.push(listener),
+    newContext: async () => {
+      const context = fakeContext();
+      browser.contexts.push(context);
+      return context;
+    },
+    close: async () => {},
+    crash: () => listeners.forEach((listener) => listener()),
+    ...overrides,
+  };
+  return browser;
+}
+
+// Sessions that launch these browsers in order, and the ones they killed
+function sessionsOf(browsers, options = {}) {
+  const launched = [];
+  const killed = [];
+  const sessions = createSessions({
+    answerMs: 30,
+    launchBrowser: async () => {
+      const browser = browsers[launched.length];
+      launched.push(browser);
+      return browser;
+    },
+    killerOf: (browser) => () => killed.push(browser),
+    ...options,
+  });
+  return { sessions, launched, killed };
+}
+
+describe("a Chromium that is lost", () => {
+  it("is launched again for the next page after a crash, which frees the places of its pages", async () => {
+    const [first, second] = [fakeBrowser(), fakeBrowser()];
+    const { sessions, launched } = sessionsOf([first, second], { maxPages: 1 });
+    const lost = await sessions.create({ viewport });
+    first.crash();
+    expect(() => sessions.get(lost.id)).toThrow(/Chromium.*open_page/);
+    const session = await sessions.create({ viewport });
+    expect(launched).toEqual([first, second]);
+    expect(session.context).toBe(second.contexts[0]);
+    await sessions.closeAll();
+  });
+
+  it.each([
+    ["newContext", { newContext: never }],
+    ["newPage", { newContext: async () => fakeContext({ newPage: never, close: never }) }],
+  ])("is killed and launched again in the same call when %s does not answer", async (_, frozen) => {
+    const [first, second] = [fakeBrowser(frozen), fakeBrowser()];
+    const { sessions, killed } = sessionsOf([first, second]);
+    const session = await sessions.create({ viewport });
+    expect(session.context).toBe(second.contexts[0]);
+    expect(killed).toEqual([first]);
+    await sessions.closeAll();
+  });
+
+  it("is launched again only once per call", async () => {
+    const browsers = [1, 2, 3].map(() => fakeBrowser({ newContext: never }));
+    const { sessions, launched, killed } = sessionsOf(browsers);
+    await expect(sessions.create({ viewport })).rejects.toThrow(/Chromium.*twice/);
+    expect(launched).toHaveLength(2);
+    expect(killed).toHaveLength(2);
+  });
+
+  it("is not launched again for a caller that cancelled", async () => {
+    const controller = new AbortController();
+    const { sessions, launched, killed } = sessionsOf([fakeBrowser({ newContext: never })], { answerMs: 200 });
+    const creating = sessions.create({ viewport, signal: controller.signal });
+    setTimeout(() => controller.abort("cancelled"), 10);
+    await expect(creating).rejects.toThrow(/cancelled/i);
+    expect(launched).toHaveLength(1);
+    expect(killed).toHaveLength(0);
+  });
+
+  it("is killed when closing a page does not answer, and the close ends", async () => {
+    const first = fakeBrowser({ newContext: async () => fakeContext({ close: never }) });
+    const second = fakeBrowser();
+    const { sessions, killed } = sessionsOf([first, second]);
+    const closing = await sessions.create({ viewport });
+    const other = await sessions.create({ viewport });
+    expect(await sessions.close(closing.id)).toBe(true);
+    expect(killed).toEqual([first]);
+    expect(() => sessions.get(other.id)).toThrow(/Chromium/);
+    expect((await sessions.create({ viewport })).context).toBe(second.contexts[0]);
+    await sessions.closeAll();
+  });
+
+  it("is killed when it does not answer the close of closeAll", async () => {
+    const browser = fakeBrowser({ close: never });
+    const { sessions, killed } = sessionsOf([browser]);
+    await sessions.create({ viewport });
+    await sessions.closeAll();
+    expect(killed).toEqual([browser]);
+  });
+
+  it("keeps a Chromium that fails to open a page but answers", async () => {
+    let calls = 0;
+    const browser = fakeBrowser();
+    const { newContext } = browser;
+    browser.newContext = async () => {
+      if (++calls === 1) throw new Error("bad option");
+      return newContext();
+    };
+    const { sessions, launched, killed } = sessionsOf([browser]);
+    await expect(sessions.create({ viewport })).rejects.toThrow("bad option");
+    await sessions.create({ viewport });
+    expect(launched).toHaveLength(1);
+    expect(killed).toHaveLength(0);
+    await sessions.closeAll();
+  });
+});
+
 describe("open_page with a Chromium that stops answering", () => {
   it("fails at the limit of the call and gives its turn to the next one", async () => {
     let contexts = 0;
