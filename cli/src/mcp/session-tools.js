@@ -13,6 +13,23 @@ import { NAV_TIMEOUT_MS, firstLine, stoppedAnswering, toolError, toolResult } fr
 import { Cpu, DETAIL_NOTE, Detail, DetailOut, HttpUrl, Network, PAGE_DATA, SessionId, SnippetResult, SummaryRunId, THROTTLING_NOTE, Throttling, VIEWPORTS } from "./schemas.js";
 
 export function registerSessionTools(server, { sessions, runs, inTurn, withSession, callLimitMs }) {
+  // Runs a task on an open page, and closes the page at the limit, which fails whatever it stopped
+  // answering: Playwright has no timeout for an evaluation. Returns undefined when the limit came.
+  async function withinLimit(sessionId, limitMs, task) {
+    const limit = AbortSignal.timeout(limitMs);
+    const closePage = () => sessions.close(sessionId);
+    limit.addEventListener("abort", closePage, { once: true });
+    try {
+      const result = await task();
+      return limit.aborted ? undefined : result;
+    } catch (err) {
+      if (!limit.aborted) throw err;
+    } finally {
+      limit.removeEventListener("abort", closePage);
+    }
+  }
+  const closedAtLimit = (limitMs) => toolError(`${stoppedAnswering(limitMs)}, and it was closed. Open it again with open_page.`);
+
   server.registerTool(
     "open_page",
     {
@@ -107,22 +124,19 @@ export function registerSessionTools(server, { sessions, runs, inTurn, withSessi
       sessions.get(sessionId);
       return inTurn(ctx, undefined, async () => {
         const session = sessions.get(sessionId);
-        // A wait step is time the agent asked for. Closing the page fails whatever it stopped answering.
+        // A wait step is time the agent asked for
         const limitMs = callLimitMs + steps.reduce((sum, step) => sum + (step.ms ?? 0), 0);
-        const limit = AbortSignal.timeout(limitMs);
-        const closePage = () => sessions.close(sessionId);
-        limit.addEventListener("abort", closePage, { once: true });
         try {
-          await runInteractions(session.page, steps);
-          session.hadInput ||= steps.some(isInputStep);
-          await settle(session.page);
-          if (!limit.aborted) return toolResult({ sessionId, steps: steps.length, url: session.page.url() });
+          const result = await withinLimit(sessionId, limitMs, async () => {
+            await runInteractions(session.page, steps);
+            session.hadInput ||= steps.some(isInputStep);
+            await settle(session.page);
+            return toolResult({ sessionId, steps: steps.length, url: session.page.url() });
+          });
+          return result ?? closedAtLimit(limitMs);
         } catch (err) {
-          if (!limit.aborted) return toolError(`A step failed: ${firstLine(err.message)}`);
-        } finally {
-          limit.removeEventListener("abort", closePage);
+          return toolError(`A step failed: ${firstLine(err.message)}`);
         }
-        return toolError(`${stoppedAnswering(limitMs)}, and it was closed. Open it again with open_page.`);
       });
     })
   );
@@ -139,8 +153,15 @@ export function registerSessionTools(server, { sessions, runs, inTurn, withSessi
     },
     withSession(async ({ sessionId, detail }) => {
       const session = sessions.get(sessionId);
-      const collected = [];
-      for (const installed of session.tracking) collected.push(await collectTrackingData(session.page, installed, session.hadInput));
+      const collected = await withinLimit(sessionId, callLimitMs, async () => {
+        const results = [];
+        for (const installed of session.tracking) results.push(await collectTrackingData(session.page, installed, session.hadInput));
+        return results;
+      });
+      if (!collected) return closedAtLimit(callLimitMs);
+      // collectTrackingData keeps a failed evaluation as a result, and a page that closed during the read
+      // fails every one: this throws the reason it closed
+      sessions.get(sessionId);
       const shaped = shapeResults(collected.map(({ id, ...result }) => result), detail);
       const runId = shaped.detail === "summary" ? runs.keep(collected) : undefined;
       return toolResult({ sessionId, ...(runId ? { runId } : {}), ...shaped, pageErrors: session.pageErrors });

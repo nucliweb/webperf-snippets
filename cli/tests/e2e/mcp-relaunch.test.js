@@ -99,4 +99,27 @@ describe("a Chromium lost between calls", () => {
     expect((await opening).isError).toBeFalsy();
     expect(launched).toHaveLength(2);
   }, 60000);
+
+  it("is what read_results reports when it crashes during the read", async () => {
+    await connect();
+    const { sessionId } = (await open()).structuredContent;
+    const reading = call("read_results", { sessionId });
+    process.kill(launched[0].pid, "SIGKILL");
+
+    const read = await reading;
+    expect(read.isError).toBe(true);
+    expect(read.content[0].text).toMatch(/was closed because Chromium.*open_page/);
+  }, 60000);
+
+  it.skipIf(process.platform === "win32")("ends read_results at the limit of the call when it is frozen", async () => {
+    await connect({ callLimitMs: 6000 });
+    const { sessionId } = (await open()).structuredContent;
+    process.kill(launched[0].pid, "SIGSTOP");
+
+    const read = await call("read_results", { sessionId });
+    expect(read.isError).toBe(true);
+    expect(read.content[0].text).toMatch(/did not answer within 6 seconds.*open_page/);
+    expect((await open()).isError).toBeFalsy();
+    expect(launched).toHaveLength(2);
+  }, 30000);
 });
