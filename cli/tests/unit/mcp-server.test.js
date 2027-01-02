@@ -68,7 +68,7 @@ describe("list_snippets", () => {
   it("returns every snippet the CLI can run, as structured content and as text", async () => {
     const result = await call();
     const { snippets } = result.structuredContent;
-    expect(snippets).toHaveLength(57);
+    expect(snippets).toHaveLength(58);
     expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
     for (const s of snippets) {
       expect(s.name).toBe(`${s.category}/${s.name.split("/")[1]}`);
@@ -84,6 +84,7 @@ describe("list_snippets", () => {
     expect(byName["CoreWebVitals/LCP"]).toMatchObject({ title: "LCP Quick Check", tracking: false });
     expect(byName["Loading/Find-render-blocking-resources"].aliases).toEqual(["render-blocking"]);
     expect(byName["CoreWebVitals/INP"].tracking).toBe(true);
+    expect(byName["Interaction/WebMCP-Interaction-Timing"].tracking).toBe(true);
   });
 
   it("filters by category", async () => {

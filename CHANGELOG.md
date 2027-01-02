@@ -8,6 +8,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- [WebMCP interaction timing](https://webperf-snippets.net/Interaction/WebMCP-Interaction-Timing) reports tool activations, cancellations and native callback frames, and flags callbacks that overlap a delayed interaction.
+
 ## [2.10.0] — 2026-12-27
 
 The image snippets explain why the browser downloaded the file it did: Image-Element-Audit validates `srcset`, `sizes` and the `<source>`s of a `<picture>`, tells a preload of the wrong file from no preload, and Oversized-Images gives the cause of each oversized image. Several checks stop reporting problems that are not there: a preload with `fetchpriority="low"` of a file the page does not wait for, CSS that compresses below the 14 KB budget, and image preloads that count as used because the preload requested them. The extension reaches 0.9.0 with these snippets and is in the Chrome Web Store, and the CLI 1.22.0 (see [`cli/CHANGELOG.md`](cli/CHANGELOG.md)) ships them.
